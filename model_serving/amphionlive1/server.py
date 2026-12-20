@@ -83,7 +83,7 @@ from amphionlive1.checkpoint import resolve_prompt_profile, validate_checkpoint
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, add_reply_overlap_arguments,
-                                 add_run_ahead_arguments, initial_silence_patches, load_wave, voice_condition, warm_up_bridge, warm_up_talker)
+                                 add_run_ahead_arguments, initial_silence_patches, load_wave, voice_condition, warm_up_text_end, warm_up_talker)
 
 INPUT_SR = 16000
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -182,9 +182,8 @@ class Server:
         validate_checkpoint(args.checkpoint)
         self.args = args
         cfg = yaml.safe_load(Path(args.config).read_text())
-        for key in ('talker_from', 'thinker_base'):
-            if getattr(args, key, None):
-                cfg[key] = getattr(args, key)
+        if getattr(args, 'thinker_base', None):
+            cfg['thinker_base'] = args.thinker_base
         cfg['talker_initial_silence_patches'] = args.talker_initial_silence_patches
         cfg['reply_overlap'], cfg['reply_gap_ms'] = args.reply_overlap, args.reply_gap_ms
         cfg['talker_run_ahead_ms'] = getattr(args, 'talker_run_ahead_ms', 0)
@@ -238,7 +237,7 @@ class Server:
                     self.model, load_wave(args.voice_ref), self.device)
                 if args.dots_optimize and args.warmup_patches > 0:
                     took = warm_up_talker(self.model, self.g_cond, args.warmup_patches)
-                    took += warm_up_bridge(self.model, self.g_cond)
+                    took += warm_up_text_end(self.model, self.g_cond)
                     print(f'[serve] talker warm-up {took:.0f} s', flush=True)
         else:
             print(f'[serve] talker process ready ({self.talker.wait_ready():.0f} s with warm-up)', flush=True)
@@ -741,9 +740,6 @@ def main():
                          'reply to start; the model still writes it (default %(default)s; 0 turns it off)')
     ap.add_argument('--dots-optimize', action=argparse.BooleanOptionalAction, default=True,
                     help="dots' compiled fast path (the warm-up compiles it); needed for real time")
-    ap.add_argument('--talker-from', default=None,
-                    help="another checkpoint's talker (bridge.pt, dots_core.pt); default: the checkpoint's, or "
-                         'dots.tts as released when it has none (checkpoints trained without speech)')
     ap.add_argument('--thinker-base', default=None,
                     help="LoRA checkpoints: the base the adapters merge into ('pretrained' or an lm.pt), when the "
                          "checkpoint's training-time base path is not on this machine")

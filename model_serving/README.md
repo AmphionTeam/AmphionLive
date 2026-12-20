@@ -57,16 +57,10 @@ for 16–28 GiB GPUs, pick a smaller checkpoint or quantization under
    hf download AmphionLive/AmphionLive-1.0-Talker --local-dir weights/amphionlive-1.0-talker
    ```
 
-2. Point [`config/model.yaml`](config/model.yaml) at the shared Talker and disable the
-   Thinker-to-Talker bridge:
+   The default [configuration](config/model.yaml) uses these paths. The Talker reads
+   reply text directly. No configuration edit is needed for the downloaded models.
 
-   ```yaml
-   encoder_path: weights/nemotron-3.5-asr-streaming-0.6b/nemotron-3.5-asr-streaming-0.6b.nemo
-   dots_path: weights/amphionlive-1.0-talker
-   talker_bridge: false
-   ```
-
-3. Build the Python environment once (10–20 min) and start the server:
+2. Build the Python environment once (10–20 min) and start the server:
 
    ```bash
    export CKPT=weights/amphionlive-9b
@@ -76,7 +70,7 @@ for 16–28 GiB GPUs, pick a smaller checkpoint or quantization under
    tail -f runs/server_$(hostname)_8765.log        # ready at "listening on ws://127.0.0.1:8765" (5-15 min)
    ```
 
-4. On your laptop, open an [SSH tunnel](#5-the-ssh-tunnel) and start the
+3. On your laptop, open an [SSH tunnel](#5-the-ssh-tunnel) and start the
    [browser client](../docs/get-started/hosts/web.md#run-it) in a second terminal:
 
    ```bash
@@ -174,16 +168,14 @@ checkpoints.
   `mimo_template_tokenizer` to a local MiMo tokenizer directory. Both Hub formats default to
   the [V5.1 contract](config/frontend_contract_v5_1.json).
 - **Native `.pt` training directories:** require `lm.pt` or `lora.pt` (`lm.pt` wins if both
-  exist), `audio_proj.pt`, `heads.pt`, and `duplex_config.json` (for LoRA), with optional
-  `bridge.pt` + `dots_core.pt`. Set `mimo_path` even for `lm.pt` (9B defaults:
-  `weights/MiMo-V2.6-Distill-Qwen-9B` and `weights/dots.tts-soar`). Use
-  `--thinker-base pretrained|/path/to/lm.pt` if `init_from` is absent on this machine, and
-  `--talker-from /path/to/dir` to load a Talker donor. Keep `train_config.yaml` beside the
+  exist), `audio_proj.pt`, `heads.pt`, and `duplex_config.json` (for LoRA).
+  Set `mimo_path` even for `lm.pt`. Use `--thinker-base pretrained|/path/to/lm.pt`
+  if `init_from` is absent on this machine. Keep `train_config.yaml` beside the
   checkpoint to auto-resolve `header_frames`, `talker_number_words`, and
   `speech_delay_frames`.
-- **Legacy YAML presets (`--config`):**
-  [`config/model.finetuned-talker.yaml`](config/model.finetuned-talker.yaml) (LoRA +
-  `talker-v2-14000/` donor), [`config/model.text-talker.yaml`](config/model.text-talker.yaml)
+- **Custom text-conditioned Talkers:** supply a standalone Talker directory via
+  `dots_path`. The server no longer loads bridge weights or accepts `--talker-from`.
+  Examples for `--config` include [`config/model.text-talker.yaml`](config/model.text-talker.yaml)
   (text-only Talker in `weights/paralinguistic-talker/`), and
   [`config/model.paralinguistic.yaml`](config/model.paralinguistic.yaml) (same with
   paralinguistic tags).

@@ -65,7 +65,7 @@ def render_cloned_greeting(worker, text, stepper=None, batcher=None):
     try:
         for i in range(40):
             token = ids[i] if i < len(ids) else None
-            args = (token, None, token is None)
+            args = (token, token is None)
             if stepper is not None:
                 status, audio = stepper.run([(turn, *args)])[0]
             else:

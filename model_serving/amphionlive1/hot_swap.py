@@ -11,10 +11,7 @@ are dropped and rebuilt. Trigger: ``kill -USR1 <server pid>`` after writing ``--
 ``{"checkpoint": "/path/to/checkpoint-9000", "header_frames": "1", "talker_number_words": "on"}``); the result goes
 to the same path with ``.result`` appended.
 
-Only the Thinker side swaps this way. The talker's dots are fused for speed when they load (``set_optimize``: q/k/v
-and adaLN into single projections) and the batched DiT and dots LLM pools keep their own copies of those weights, so
-a checkpoint whose ``bridge.pt`` or ``dots_core.pt`` differs is refused before any weight is touched (a partial
-``load_state_dict`` would leave the talker half old, half new); that needs a restart behind a standby.
+The Talker is independent of the Thinker checkpoint. Only its number formatting setting changes.
 """
 from __future__ import annotations
 
@@ -29,11 +26,6 @@ from amphionlive1.model import checkpoint_fusion_window, checkpoint_open_user_no
 from amphionlive1.yield_head import validate_audio_yield_checkpoint
 
 THINKER_FILES = ('lm.pt', 'audio_proj.pt', 'heads.pt')
-TALKER_FILES = ('bridge.pt', 'dots_core.pt')
-
-
-class TalkerChanged(RuntimeError):
-    """The new checkpoint's talker weights differ: not swappable in place."""
 
 
 def file_digest(path: Path):
@@ -46,7 +38,7 @@ def file_digest(path: Path):
     return None
 
 
-def changed_files(old: str, new: str, names=THINKER_FILES + TALKER_FILES) -> list[str]:
+def changed_files(old: str, new: str, names=THINKER_FILES) -> list[str]:
     """The checkpoint files of ``new`` that differ from ``old``; a file without a receipt on either side counts as
     changed."""
     changed = []
@@ -95,18 +87,6 @@ def swap_thinker(model, checkpoint: str, files) -> None:
         torch.cuda.synchronize()
 
 
-@torch.no_grad()
-def swap_talker(dots, bridge, checkpoint: str, files) -> None:
-    """The talker's ``files`` of ``checkpoint`` into its loaded dots and bridge, in place (bf16 stays bf16)."""
-    ckpt = Path(checkpoint)
-    if 'bridge.pt' in files and bridge is not None:     # a text-only talker (talker_bridge: false) has none
-        bridge.load_state_dict(_load(ckpt / 'bridge.pt'))
-    if 'dots_core.pt' in files:
-        dots.core.load_state_dict(_load(ckpt / 'dots_core.pt'))
-    if torch.cuda.is_available():
-        torch.cuda.synchronize()
-
-
 def swap(engine, current: str, request: dict, run_settings, log=print) -> dict:
     """Runs on the engine thread with no session open: the new weights, the run settings and fresh prompt caches.
     ``run_settings(checkpoint, request)`` gives this checkpoint's header_frames / talker_number_words."""
@@ -124,21 +104,17 @@ def swap(engine, current: str, request: dict, run_settings, log=print) -> dict:
         raise ValueError('frontend contract changed; restart with the matching serving release behind a standby')
     files = changed_files(current, checkpoint)
     log(f'[swap] {current} -> {checkpoint}: {", ".join(files) or "no file changed"}; run {run} from {source}')
-    thinker_files = [f for f in files if f in THINKER_FILES]
-    talker_files = [f for f in files if f in TALKER_FILES]
-    if talker_files and engine.talker is not None:
-        raise TalkerChanged(f'talker weights differ ({", ".join(talker_files)}); restart behind a standby instead')
     old_number_words = bool(getattr(engine, 'talker_number_words', False))
     try:
-        swap_thinker(engine.model, checkpoint, thinker_files)
+        swap_thinker(engine.model, checkpoint, files)
         if engine.talker is not None:
-            engine.talker.swap(checkpoint, talker_files, run['talker_number_words'])
+            engine.talker.set_number_words(run['talker_number_words'])
     except Exception:
         # Never serve half of each: the current checkpoint's files go back in before the error is reported.
         log(f'[swap] failed; restoring {current}')
-        swap_thinker(engine.model, current, thinker_files)
+        swap_thinker(engine.model, current, files)
         if engine.talker is not None:
-            engine.talker.swap(current, talker_files, old_number_words)
+            engine.talker.set_number_words(old_number_words)
         engine.refresh_prompts()
         raise
     engine.talker_number_words = run['talker_number_words']

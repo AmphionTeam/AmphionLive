@@ -87,7 +87,6 @@ Name packages by npm name in prose (`@amphionlive/core`) and by folder in file t
   `voice model -> core -> adapter -> coding agent`.
 - Relative links between docs, with GitHub anchors. Package READMEs are published, so they
   link with absolute URLs under `https://github.com/AmphionTeam/AmphionLive/blob/main/`.
-- Mark lab material "(internal)".
 
 ## Page shapes
 
@@ -102,7 +101,6 @@ Name packages by npm name in prose (`@amphionlive/core`) and by folder in file t
 | Architecture | `docs/architecture/` | One-sentence definition; a flow line or diagram; a `Part \| Duty \| Doc` table; contracts, invariants, code map |
 | Contributing | `CONTRIBUTING.md`, `docs/contributing/` | Rules and procedures as lists and tables |
 | Project, design | `docs/project/`, `docs/design/` | Positioning and decisions; proposals with a status ([design/README.md](../design/README.md)) |
-| Lab | `docs/lab/` | Internal research material, marked in its first line |
 | Package README | `harness/hosts/claude-code/`, `harness/hosts/codex-cli/`, `harness/hosts/dsh/` | What it is, absolute links, build and verify; release staging copies it, so it stays at that path |
 
 Every host page has these sections, in order: a goal sentence with links to install and
@@ -137,8 +135,7 @@ are exempt; history is their purpose.
 6. How the code works: `docs/architecture/`.
 7. How to contribute, test or release: `docs/contributing/`.
 8. A proposal not built yet: `docs/design/`, with a status.
-9. Research data or the lab: `docs/lab/`.
-10. Scope, direction or a decision: `docs/project/`.
+9. Scope, direction or a decision: `docs/project/`.
 
 Progress notes and investigation logs go in issues or on the roadmap, not in the
 repository. Add every new doc to [docs/README.md](../README.md) in the same pull request.

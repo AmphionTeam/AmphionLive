@@ -9,11 +9,9 @@ att_context_size:
 - 1
 fusion_dim: 1024
 fusion_window_frames: 37
-thinker_hidden_size: 4096
 header_frames: 0
 talker_number_words: true
 speech_delay_frames: 1
-talker_bridge: false
 talker_tags:
   boundary_rate: 0.15
   tokens:

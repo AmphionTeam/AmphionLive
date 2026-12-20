@@ -269,8 +269,6 @@ class AmphionLiveSpec:
     talker_number_words: bool = True
     dots_yield_token: str = "<|audio_gen_yield|>"
     talker_has_trained_weights: bool = False
-    talker_bridge_enabled: bool = False
-    talker_bridge_text_scale: float = 0.0
     decode_preset: DecodePresetSpec = field(default_factory=DecodePresetSpec)
     frontend_contract_sha256: str | None = None
 
@@ -367,8 +365,6 @@ class AmphionLiveSpec:
             talker_number_words=_opt_bool(raw, "talker_number_words", True),
             dots_yield_token=_opt_str(raw, "dots_yield_token", "<|audio_gen_yield|>"),
             talker_has_trained_weights=_opt_bool(raw, "talker_has_trained_weights", False),
-            talker_bridge_enabled=_opt_bool(raw, "talker_bridge_enabled", False),
-            talker_bridge_text_scale=_opt_float(raw, "talker_bridge_text_scale", 0.0),
             decode_preset=decode_preset,
             frontend_contract_sha256=raw.get("frontend_contract_sha256"),
         )

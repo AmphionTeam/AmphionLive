@@ -39,7 +39,6 @@ the same pull request.
 | [models/amphionlive1/sglang-omni.md](models/amphionlive1/sglang-omni.md) | Serving AmphionLive-1.0 on SGLang-Omni (9B, 4B, 1.7B) |
 | [models/amphionlive1/long-session.md](models/amphionlive1/long-session.md) | Calls longer than the context: captions and continuation |
 | [models/amphionlive1/conversation-runtime.md](models/amphionlive1/conversation-runtime.md) | Server-side conversation handling |
-| [lab/amphionlive_sglang_omni_report.md](lab/amphionlive_sglang_omni_report.md) | (internal) SGLang-Omni accuracy parity, real-time wall-clock latency, and ablations |
 
 ## Build on AmphionLive
 

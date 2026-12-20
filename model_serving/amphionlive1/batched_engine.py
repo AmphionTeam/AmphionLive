@@ -4,7 +4,7 @@
 
 - ``frame_input``: what the session feeds the Thinker for its next frame (the token it wrote last or the yield
   embedding, its encoder frame, closed/open, the start-pad bias): the part of ``_step`` before the model.
-- ``frame_output``: the step's token, runner-up, pad margin, yield probability and hidden state in; reply, yield,
+- ``frame_output``: the step's token, runner-up, pad margin, yield probability in; reply, yield,
   talker and tool-call bookkeeping as in ``_step``; events out.
 - A ``<tool_call>`` no longer blocks the frame loop: the session switches to writing it, one token per step
   (``tool_input`` / ``tool_output``, no user audio, as the single-session loop writes it between frames), while its
@@ -263,7 +263,7 @@ class BatchedSession(ReplyTiming):
         return {'row': self.row, 'token': token_in, 'yield_in': consumed, 'user': frame, 'closed': closed,
                 'bias': bias}
 
-    def frame_output(self, token: int, alt: int, margin: float, yprob: float, hidden: torch.Tensor,
+    def frame_output(self, token: int, alt: int, margin: float, yprob: float,
                      step_seconds: float, listening: Optional[dict] = None) -> list[dict]:
         f, consumed = self.f, self.consumed
         events: list[dict] = []
@@ -308,7 +308,7 @@ class BatchedSession(ReplyTiming):
                 self._tell('finished', reply['rid'])
             else:
                 reply['ids'].append(token)
-                self._tell('token', reply['rid'], token, hidden)
+                self._tell('token', reply['rid'], token)
                 text = mimo_decode(self.model, reply['ids'])
                 if len(text) > reply['sent_chars'] and not text.endswith('�'):
                     events.append({'type': 'reply.text', 'frame': f, 'delta': text[reply['sent_chars']:]})
@@ -317,7 +317,7 @@ class BatchedSession(ReplyTiming):
             # One-frame header: the rest is fixed text, written between frames (open, no user audio) like a tool call.
             self.tool = {'forced': [self.im_start] + self.header_tail[:-1]}
             if self.decision_with_word:
-                self.tool.update(first_word=True, hidden=hidden.clone(), f=f)
+                self.tool.update(first_word=True, f=f)
             token, self.is_open, self.in_header = self.header_tail[-1], True, True
         if token == self.im_start:
             self.in_header = True
@@ -398,7 +398,7 @@ class BatchedSession(ReplyTiming):
                 self.tool = {'call': [token], 'last': token, 'f': f, 'fires': False}
             else:
                 reply['ids'].append(token)
-                self._tell('token', self.rid, token, tool['hidden'])
+                self._tell('token', self.rid, token)
                 text = mimo_decode(self.model, reply['ids'])
                 if text and not text.endswith('�'):
                     events.append({'type': 'reply.text', 'frame': f, 'delta': text})
@@ -1091,7 +1091,7 @@ class Engine:
         t = time.perf_counter()
         listening_rows = (self.native_listening.prepare(self.thinker, rows, kinds)
                           if self.native_listening is not None else [])
-        token, alt, margin, yprob, hidden = self.thinker.step(rows, n_rows)
+        token, alt, margin, yprob, _ = self.thinker.step(rows, n_rows)
         listening = (self.native_listening.step(self.thinker, listening_rows, n_rows)
                      if self.native_listening is not None else {})
         took = time.perf_counter() - t
@@ -1112,7 +1112,7 @@ class Engine:
                         self.thinker.replay_user_frames(r, s.tok_pad, frames)
                         replayed = len(frames)
                         s.replay = None
-                    events = s.frame_output(token[r], alt[r], margin[r], yprob[r], hidden[r].detach(), took,
+                    events = s.frame_output(token[r], alt[r], margin[r], yprob[r], took,
                                             listening=listening.get(r))
                     if replayed and s.trace:
                         s.trace[-1]['replayed'] = replayed
