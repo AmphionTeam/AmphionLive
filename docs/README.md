@@ -69,6 +69,7 @@ the same pull request.
 | [contributing/testing.md](contributing/testing.md) | Every check, where tests go, what CI runs and does not check |
 | [contributing/docs-style.md](contributing/docs-style.md) | How docs are written, where a doc goes, when to update docs |
 | [contributing/releasing.md](contributing/releasing.md) | The published packages, the package check, publishing |
+| [contributing/maintaining-dsh.md](contributing/maintaining-dsh.md) | Maintaining the DSH plugin: recording versions, local builds versus releases, checks, releasing, rolling back |
 
 ## Design
 
