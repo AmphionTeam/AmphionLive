@@ -477,6 +477,13 @@ class FrontendContract:
         ).hexdigest()
         if computed != contract.sha256:
             raise ValueError(f"{p}: prompt/tools hash mismatch ({computed} != {contract.sha256})")
+        # The Q&A prompt is its own hash in the contract and is served as-is in qa mode, so a
+        # contract edited after export must fail here too, as it does in the model server.
+        computed_qa = hashlib.sha256(contract.qa_system_prompt.encode("utf-8")).hexdigest()
+        if computed_qa != contract.qa_sha256:
+            raise ValueError(
+                f"{p}: qa_system_prompt hash mismatch ({computed_qa} != {contract.qa_sha256})"
+            )
         if expected_sha256 is not None and contract.sha256 != expected_sha256:
             raise ValueError(f"{p}: contract hash {contract.sha256} != {expected_sha256}")
         return contract
