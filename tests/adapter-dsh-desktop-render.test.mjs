@@ -130,10 +130,37 @@ it('switches voice models and redeems invite codes directly inside the voice win
   hostedPreset.click();
   expect(document.getElementById('m-ws-url').value).toBe('wss://live.amphiondev.com/v1/realtime');
 
+  // A native select may stay open across many desktop polls. Replacing even its
+  // default option's text can dismiss the menu before the user chooses a value.
+  const voice = document.getElementById('m-voice-select');
+  const language = document.getElementById('m-prompt-lang');
+  const poll = lifecycle => push({lifecycle, selectedSessionId: 's1', primaryLabel: 'x', primaryEnabled: true});
+  for (const [select, value] of [[voice, 'vivian'], [language, 'en']]) {
+    select.focus();
+    const observer = new MutationObserver(() => {});
+    observer.observe(select, {subtree: true, childList: true, characterData: true, attributes: true});
+    for (let i = 0; i < 10; i++) poll('off');
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
+    expect(document.activeElement).toBe(select);
+    select.value = value;
+    select.dispatchEvent(new Event('change'));
+  }
+  poll('connecting');
+  expect(voice.disabled).toBe(true);
+  expect(language.disabled).toBe(true);
+  poll('off');
+  expect(voice.disabled).toBe(false);
+  expect(language.disabled).toBe(false);
+  expect(voice.value).toBe('vivian');
+  expect(language.value).toBe('en');
+
   document.getElementById('m-form').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
   await vi.waitFor(() => expect(saveConfig).toHaveBeenCalledTimes(1));
   expect(saveConfig).toHaveBeenCalledWith(expect.objectContaining({
     preset: 'amphionlive',
+    voice: 'vivian',
+    promptLanguage: 'en',
     provider: 'amphionlive-1',
     websocketUrl: 'wss://live.amphiondev.com/v1/realtime',
   }));

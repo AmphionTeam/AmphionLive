@@ -178,9 +178,13 @@ function updateModelChip() {
   chip.textContent = t(`model.short.${configSnapshot.preset}`);
 }
 
+function modelLocked() {
+  return currentView ? currentView.lifecycle !== 'off' : Boolean(configSnapshot?.voiceActive);
+}
+
 function renderModelSheet() {
   if (!detailsMode || !configSnapshot || !modelDraft) return;
-  const locked = Boolean(configSnapshot.voiceActive || (currentView && currentView.lifecycle !== 'off'));
+  const locked = modelLocked();
   const isAmphion = modelDraft.provider === 'amphionlive-1' || modelDraft.provider === 'amphionlive-1-qa';
   const isCodex = modelDraft.provider === 'codex';
   const isRealtime = !isAmphion && !isCodex;
@@ -334,7 +338,6 @@ async function openModelSheet() {
   showModelBanner('m-notice', '', '');
   showModelBanner('m-probe', '', '');
   await refreshConfig(true);
-  renderModelSheet();
   if (configSnapshot?.configError) {
     showModelBanner('m-notice', 'warn', t('model.configInvalid', {error: configSnapshot.configError}));
   }
@@ -374,8 +377,7 @@ if (detailsMode) {
     }
   };
   element('m-invite-code').oninput = () => {
-    const locked = Boolean(configSnapshot?.voiceActive || (currentView && currentView.lifecycle !== 'off'));
-    element('m-redeem').disabled = locked || modelBusy || !element('m-invite-code').value.trim();
+    element('m-redeem').disabled = modelLocked() || modelBusy || !element('m-invite-code').value.trim();
   };
   element('m-portal').onclick = () => window.amphionlivePet.openPortal?.();
 
@@ -522,6 +524,7 @@ window.amphionlivePet.subscribe(view => {
     element('speech').style.setProperty('--tail', `${view.tail - 10}px`);
     return;
   }
+  const wasLocked = modelLocked();
   currentView = view;
   const label = view?.primaryLabel ?? t('status.noSession');
   talk.setAttribute('aria-label', label);
@@ -565,7 +568,8 @@ window.amphionlivePet.subscribe(view => {
     element('notice').classList.toggle('approval', Boolean(view?.approval));
     if (view?.approval) renderApproval(view.approval);
     else element('notice').textContent = view?.historyFailed ? t('history.saveFailed') : view?.status?.reason ?? '';
-    if (!element('model-sheet').hidden && configSnapshot) renderModelSheet();
+    // Rebuilding select options on every 150 ms poll dismisses an open native menu.
+    if (!element('model-sheet').hidden && wasLocked !== modelLocked()) renderModelSheet();
   }
 });
 const talk = document.getElementById('talk');
