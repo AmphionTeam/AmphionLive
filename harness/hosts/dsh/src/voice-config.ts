@@ -3,7 +3,15 @@
  * hosted AmphionLive-1.0 service on FourHz), invite redemption,
  * and server connectivity probes shared by `/live config` and DSH Settings.
  */
-import {chmodSync, existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {
+  accessSync,
+  chmodSync,
+  constants,
+  existsSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import {hostname} from 'node:os';
 import {dirname, join} from 'node:path';
 import {AMPHIONLIVE_VOICES as CODEX_VOICES} from '@amphionlive/core';
@@ -337,7 +345,10 @@ export async function saveVoiceConfigPatch(
   const {config, frontendError} = readEditableConfig(path);
   const {patch} = options;
 
-  let nextFrontend: AmphionLiveFrontendConfig = {...(config.frontend ?? DEFAULT_VOICE_FRONTEND)};
+  // A replacement provider must not inherit the local default's endpoint or key.
+  let nextFrontend: AmphionLiveFrontendConfig = {
+    ...(frontendError ? {} : config.frontend ?? DEFAULT_VOICE_FRONTEND),
+  };
 
   if (patch.preset === 'codex') {
     nextFrontend = {provider: 'codex'};
@@ -371,7 +382,7 @@ export async function saveVoiceConfigPatch(
     patch.authHeader !== undefined;
 
   // An unusable frontend is only dropped when this patch chooses a new model (a preset or a provider).
-  if (frontendError && patch.preset === undefined && patch.provider === undefined) {
+  if (frontendError && (!patch.preset || patch.preset === 'custom') && !patch.provider?.trim()) {
     throw new Error(frontendError);
   }
 
@@ -412,6 +423,13 @@ export async function saveVoiceConfigPatch(
         delete nextFrontend.baseUrl;
         delete nextFrontend.authHeader;
         if (!nextFrontend.websocketUrl) nextFrontend.websocketUrl = AMPHIONLIVE_HOSTED_WS_URL;
+        if (
+          frontendError &&
+          patch.apiKeyEnv === undefined &&
+          detectVoicePreset(nextFrontend) === 'amphionlive'
+        ) {
+          nextFrontend.apiKeyEnv = AMPHIONLIVE_HOSTED_API_KEY_ENV;
+        }
       }
     }
   }
@@ -451,6 +469,19 @@ export async function saveVoiceConfigPatch(
   return {snapshot, ...(projectWarning ? {projectWarning} : {})};
 }
 
+function checkWritableDestination(file: string): void {
+  if (existsSync(file)) {
+    if (!statSync(file).isFile()) throw new Error(`Expected a regular file at ${file}`);
+    accessSync(file, constants.R_OK | constants.W_OK);
+    return;
+  }
+  // The save functions create missing parent directories recursively.
+  let parent = dirname(file);
+  while (!existsSync(parent) && dirname(parent) !== parent) parent = dirname(parent);
+  if (!statSync(parent).isDirectory()) throw new Error(`Expected a directory at ${parent}`);
+  accessSync(parent, constants.W_OK | constants.X_OK);
+}
+
 /**
  * Redeems an AmphionLive invite code against the configured gateway (defaulting
  * to `wss://live.fourhz.ai/api/preview/voice`), creates a personal SK (or saves
@@ -466,13 +497,20 @@ export async function redeemAmphionLiveInvite(
   }
   const code = request.code.trim().toUpperCase();
   if (!code) throw new Error('Invite code is required.');
-  // A config that cannot be saved must stop us before the code is spent.
-  readEditableConfig(resolveEditableConfigPath(options.configPath));
+  const path = resolveEditableConfigPath(options.configPath);
+  const userPath = options.configPath ?? userConfigPath();
+  readEditableConfig(path);
   const displayName = request.displayName?.trim() || hostname() || 'DSH User';
   const websocketUrl = request.websocketUrl?.trim() || AMPHIONLIVE_HOSTED_WS_URL;
   const core = await import('@amphionlive/core');
   const origin = core.gatewayOrigin(websocketUrl);
   const fetchImpl = options.fetchImpl ?? fetch;
+
+  // The server decides whether redemption returns an account or a personal key.
+  // Check both possible destinations before spending the single-use code.
+  for (const file of [path, join(dirname(path), '.env'), core.accountPath(userPath)]) {
+    checkWritableDestination(file);
+  }
 
   const redeemResponse = await fetchImpl(`${origin}/auth/invite/redeem`, {
     method: 'POST',
@@ -503,9 +541,6 @@ export async function redeemAmphionLiveInvite(
       ? (redeemData.user as {id?: string; display_name?: string; name?: string})
       : undefined;
   const resolvedName = userObj?.display_name ?? userObj?.name ?? displayName;
-
-  const path = resolveEditableConfigPath(options.configPath);
-  const userPath = options.configPath ?? userConfigPath();
 
   let credentialKind: 'account' | 'key';
   let apiKeyToSave: string | undefined;

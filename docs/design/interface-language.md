@@ -43,7 +43,7 @@ small copies of the tag matcher; `tests/locale.test.ts` holds all three to one t
 | --- | --- | --- |
 | Browser client and Local setup | A **Language** switch for English and Chinese at the top right, kept in the browser; without a choice, the browser's languages | At once (the page reloads; not during a call) |
 | Pi, Claude Code, Codex CLI | The rule above; Local setup writes `language` under **Interface language** | At the next `/live` action |
-| DSH pet and voice window | The rule above, resolved in the DSH host process and passed to the pet | When the pet starts |
+| DSH pet and voice window | **Prompt and pet language** in Voice model, with **Auto** following the interface language above | When saved and on startup |
 | DSH in-app controls | DSH's own language setting, as before | As DSH applies it |
 
 The local control API behind Local setup answers in the language the page sends with each

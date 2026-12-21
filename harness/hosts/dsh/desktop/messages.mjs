@@ -1,7 +1,6 @@
 /**
- * The desktop pet's text in each interface language. The DSH host resolves the language
- * (`uiLanguage` in @amphionlive/provider-realtime/config) and starts the helper with it in
- * AMPHIONLIVE_LANGUAGE; the windows get it in their `lang` query.
+ * The host supplies the initial interface language. The helper sends the current
+ * language with each voice state so open windows follow saved changes.
  */
 export const MESSAGES = {
   en: {
@@ -32,7 +31,9 @@ export const MESSAGES = {
     'html.modelTransport': 'Transport',
     'html.modelBaseUrl': 'Base URL (optional)',
     'html.modelVoice': 'Voice',
-    'html.modelPromptLang': 'Prompt language',
+    'html.modelPromptLang': 'Prompt and pet language',
+    'model.zh': 'Chinese',
+    'model.en': 'English',
     'html.modelApiKey': 'API Key / Personal SK',
     'html.modelClearKey': 'Clear saved key',
     'html.modelSave': 'Save',
@@ -92,7 +93,7 @@ export const MESSAGES = {
     'status.waiting': 'Needs your OK',
     'status.noSession': 'No session attached',
     'status.pending': 'Working…',
-    'status.off': 'Click to talk · right-click: more',
+    'status.off': 'Talk · Right-click for menu',
     'status.connecting': 'Connecting…',
     'status.stopping': 'Stopping…',
     'status.unavailable': 'Voice unavailable',
@@ -124,6 +125,7 @@ export const MESSAGES = {
     'state.listening': 'Listening',
     'state.unavailable': 'Voice unavailable',
     'state.on': 'Voice connected',
+    'session.current': 'Current DSH session',
     'session.bound': 'Session: {title}',
     'session.untitled': 'Untitled session',
     'session.sends': 'Voice tasks go to this session.',
@@ -171,6 +173,7 @@ export const MESSAGES = {
     'error.title': 'AmphionLive action failed',
     'error.refusedTitle': 'AmphionLive did not do that',
     'error.setupTitle': 'Voice model setup needed',
+    'error.provider': 'This voice model is no longer supported. Open Voice model, select a model and save your changes.',
     'error.setupHint':
       'Open Voice model settings to switch to AmphionLive-1.0, Qwen, OpenAI, or another voice model, or complete sign-in as shown below.',
     'error.openModelSettings': 'Configure voice model…',
@@ -205,7 +208,9 @@ export const MESSAGES = {
     'html.modelTransport': '传输方式',
     'html.modelBaseUrl': 'Base URL（可选）',
     'html.modelVoice': '音色',
-    'html.modelPromptLang': '提示词语言',
+    'html.modelPromptLang': '提示词和桌宠语言',
+    'model.zh': '中文',
+    'model.en': '英文',
     'html.modelApiKey': 'API Key / 个人 SK',
     'html.modelClearKey': '清除已存密钥',
     'html.modelSave': '保存配置',
@@ -297,6 +302,7 @@ export const MESSAGES = {
     'state.listening': '正在聆听',
     'state.unavailable': '语音暂不可用',
     'state.on': '语音已连接',
+    'session.current': '当前 DSH 会话',
     'session.bound': '绑定会话：{title}',
     'session.untitled': '未命名会话',
     'session.sends': '语音任务会发送到此会话。',
@@ -340,6 +346,7 @@ export const MESSAGES = {
     'error.title': 'AmphionLive 操作失败',
     'error.refusedTitle': 'AmphionLive 未执行该操作',
     'error.setupTitle': '需要先配置语音模型',
+    'error.provider': '当前语音模型已不再支持。请打开「语音模型」，重新选择模型并保存。',
     'error.setupHint': '你可以点击下方按钮打开“语音模型”设置（切换到托管 AmphionLive-1.0、千问、OpenAI 等），或按下方提示完成登录。',
     'error.openModelSettings': '配置语音模型…',
     'error.close': '关闭',

@@ -128,6 +128,18 @@ it('recovers an exited helper without audio, keeps the title current, and cancel
   runtime.dispose();
 });
 
+it('keeps a pet disconnected if it exits before startup resumes', async () => {
+  vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
+  helper.start.mockImplementationOnce(async () => helper.exits[0]());
+  const ctx = new Context();
+  const runtime = new AmphionLiveVoiceRuntime(ctx);
+  const controller = new AmphionLiveController(ctx, {}, runtime);
+  await controller.attachDesktop({id: 'a'} as DshAgent);
+  expect(runtime.viewFor('a').desktopConnected).toBe(false);
+  await controller.dispose();
+  runtime.dispose();
+});
+
 it('keeps doubling the wait for a pet that crashes soon after it starts, and resets after a stable run', async () => {
   vi.stubEnv('DSH_DESKTOP_NODE_EXECUTABLE', 'test-desktop');
   vi.useFakeTimers();

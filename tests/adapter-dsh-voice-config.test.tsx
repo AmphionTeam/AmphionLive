@@ -4,7 +4,7 @@
  * AmphionLive-1.0 hosted service (`wss://live.fourhz.ai/api/preview/voice`),
  * invite code redemption, server probing, and the native DSH Settings section.
  */
-import {existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {act} from 'react';
@@ -237,6 +237,41 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
     }
   });
 
+  it('requires a concrete replacement and selects hosted credentials for a retired provider', async () => {
+    const original = JSON.stringify({frontend: {provider: 'retired-duplex'}});
+    writeFileSync(configPath, original);
+    const {controller, run} = setupHost();
+    try {
+      await expect(controller.saveConfig({preset: 'custom', voice: 'serena'})).rejects.toThrow(
+        /frontend\.provider/
+      );
+      expect(readFileSync(configPath, 'utf8')).toBe(original);
+      await run('/live config provider amphionlive-1');
+      expect(await controller.getConfig()).toMatchObject({
+        websocketUrl: AMPHIONLIVE_HOSTED_WS_URL,
+        apiKeyEnv: 'AMPHIONLIVE_HOSTED_API_KEY',
+      });
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it.each(['config.json', '.env', 'account.json'])('checks a read-only %s before redemption', async name => {
+    writeFileSync(configPath, '{}');
+    const target = join(tempDir, name);
+    writeFileSync(target, '{}');
+    chmodSync(target, 0o400);
+    const fetchImpl = vi.fn();
+    const {controller} = setupHost({fetchImpl});
+    try {
+      await expect(controller.redeemInvite({code: 'abcd-efgh'})).rejects.toThrow(/EACCES/);
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally {
+      chmodSync(target, 0o600);
+      await controller.dispose();
+    }
+  });
+
   it('redeems an invite code over a saved voice model this release no longer knows', async () => {
     writeFileSync(configPath, JSON.stringify({frontend: {provider: 'retired-duplex'}}));
     const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
@@ -392,10 +427,9 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
       await act(async () => {
         await Promise.resolve();
       });
-      expect(container.textContent).toContain(
-        formatLocale(en, 'settings.configInvalid', {error: snapshot.configError})
-      );
-      expect(zh['settings.configInvalid']).toContain('{error}');
+      expect(container.textContent).toContain(en['settings.providerInvalid']);
+      expect(container.textContent).not.toContain(snapshot.configError);
+      expect(zh['settings.providerInvalid']).toContain('重新选择模型');
     } finally {
       act(() => root.unmount());
       container.remove();

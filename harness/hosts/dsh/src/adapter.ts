@@ -919,7 +919,8 @@ export class DshHarnessAdapter implements HarnessAdapter {
     const inbox = this.agent.inbox;
     const queued = [...(inbox?.nextTurn ?? []), ...(inbox?.nextStep ?? [])];
     return (
-      queued.length > 0 &&
+      this.pendingMessageId !== undefined &&
+      queued.some(message => message.id === this.pendingMessageId) &&
       queued.every(
         message => message.id === this.pendingMessageId || message.id === this.pendingContextId
       )

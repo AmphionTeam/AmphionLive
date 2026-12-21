@@ -61,7 +61,7 @@ it('gives a host that shows the user message the pastes in place and unlabelled'
   ]);
   expect(inlinePastes('[paste #1]', typed)).toBe('def f(xs):\n    return xs');
   expect(inlinePastes('Fix [paste #2] in [paste #1] and rerun [paste #2]', typed)).toBe(
-    'Fix Traceback: KeyError in\n\ndef f(xs):\n    return xs\n\nand rerun (the pasted text above)'
+    'Fix Traceback: KeyError in def f(xs):\n    return xs and rerun Traceback: KeyError'
   );
   expect(inlinePastes('see [paste #3]', typed)).toBe('see [paste #3]');
   const {pasted} = attachPastes('Fix [paste #2]', typed, new Set());
@@ -72,4 +72,18 @@ it('gives a host that shows the user message the pastes in place and unlabelled'
   expect(attachPastes('Fix [paste #2]', typed, new Set([1])).pasted).toEqual({
     request: 'Fix Traceback: KeyError',
   });
+});
+
+it('keeps repeated paste references distinct and preserves Makefile whitespace and punctuation', () => {
+  const typed = new Map([
+    [1, 'A'],
+    [2, 'B'],
+    [3, '\tmake $@  '],
+    [4, '\nall:\n\tmake $&\r\n'],
+  ]);
+  for (const [id, value] of typed) {
+    expect(inlinePastes('Compare [paste #1] to [paste #2], then use [paste #' + id + ']', typed))
+      .toBe('Compare A to B, then use ' + value);
+  }
+  expect(inlinePastes('Fix [paste #4], please.', typed)).toBe('Fix \nall:\n\tmake $&\r\n, please.');
 });

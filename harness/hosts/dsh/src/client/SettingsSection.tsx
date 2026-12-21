@@ -347,7 +347,9 @@ export function AmphionLiveSettingsSection({remote, t}: AmphionLiveSettingsProps
 
       {snapshot.configError && (
         <div className="amphionlive-banner amphionlive-banner-warn" role="status">
-          {t('settings.configInvalid', {error: snapshot.configError})}
+          {/frontend\.provider must be one of/.test(snapshot.configError)
+            ? t('settings.providerInvalid')
+            : t('settings.configInvalid', {error: snapshot.configError})}
         </div>
       )}
 
@@ -510,8 +512,8 @@ export function AmphionLiveSettingsSection({remote, t}: AmphionLiveSettingsProps
                   onChange={e => setForm({...form, promptLanguage: e.target.value})}
                 >
                   <option value="">{t('settings.field.promptLanguageAuto')}</option>
-                  <option value="zh">zh</option>
-                  <option value="en">en</option>
+                  <option value="zh">{t('settings.field.chinese')}</option>
+                  <option value="en">{t('settings.field.english')}</option>
                 </select>
               </div>
             )}

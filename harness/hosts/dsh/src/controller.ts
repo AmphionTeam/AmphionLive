@@ -29,6 +29,7 @@ import type {RealtimeApiOptions} from '@amphionlive/provider-realtime';
 import {
   frontendConfigured,
   resolveRealtimeOptions,
+  uiLanguage,
   userConfigPath,
   type AmphionLiveSwitches,
   type ResolvedFrontendOptions,
@@ -883,7 +884,10 @@ export class AmphionLiveController {
             this.runtime.setPetHidden(command.action === 'pet-hide');
           else await this.setMode(owner, command.action === 'mode-pet' ? 'pet' : 'plain');
         },
-        getConfig: () => this.getConfig(),
+        getConfig: async () => ({
+          ...(await this.getConfig()),
+          interfaceLanguage: uiLanguage(process.env, process.cwd(), this.userConfigFile()),
+        }),
         saveConfig: patch => this.saveConfig(patch),
         redeemInvite: request => this.redeemInvite(request),
         probeServer: () => this.probeServer(),
@@ -905,8 +909,10 @@ export class AmphionLiveController {
     this.desktop = desktop;
     try {
       await desktop.start();
-      if (!this.disposed) this.runtime.setDesktopConnected(true);
-      this.desktopReadyAt = Date.now();
+      if (this.desktop === desktop && !this.disposed) {
+        this.desktopReadyAt = Date.now();
+        this.runtime.setDesktopConnected(true);
+      }
     } catch (error) {
       this.desktop = undefined;
       await desktop.dispose();
@@ -1052,7 +1058,7 @@ export class AmphionLiveController {
 
   async setTalkMode(agent: DshAgent, mode: TalkMode): Promise<string> {
     // Thrown, it is an error for /live as before; the pet's bridge answers it as a refusal.
-    if (this.agent && this.agent !== agent)
+    if (this.agent && this.agent.id !== agent.id)
       throw new DesktopCommandRefused('Voice belongs to another session.');
     this.talkOperation = undefined;
     this.session?.pushToTalk?.('cancel');

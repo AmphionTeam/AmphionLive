@@ -66,7 +66,9 @@ function errorDialogPlan(error, t, options = {}) {
       openModelSettings: true,
       messageBox: {
         type: 'warning', title: 'AmphionLive', message: t('error.setupTitle'),
-        detail: `${t('error.setupHint')}\n\n${raw}`,
+        detail: /frontend\.provider must be one of/.test(raw)
+          ? t('error.provider')
+          : `${t('error.setupHint')}\n\n${raw}`,
         buttons: [t('error.openModelSettings'), t('error.close')], defaultId: 0, cancelId: 1,
       },
     };

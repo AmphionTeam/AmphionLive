@@ -82,31 +82,9 @@ export function attachPastes(
 }
 
 /**
- * The delegation with each known `[paste #n]` replaced by the text itself, the first time it is
- * named; a multi-line paste goes in its own paragraph. A repeat reference points back to it.
+ * Substitute each reference in place, including repeats. The replacement callback
+ * keeps indentation, trailing whitespace and literal dollar signs in pasted code.
  */
 export function inlinePastes(text: string, pastes: ReadonlyMap<number, string>): string {
-  const used = new Set<number>();
-  const pieces: string[] = [];
-  let line = '';
-  let last = 0;
-  for (const match of text.matchAll(PASTE_REF)) {
-    const n = Number(match[1]);
-    const paste = pastes.get(n);
-    if (paste === undefined) continue;
-    line += text.slice(last, match.index);
-    last = match.index + match[0].length;
-    if (used.has(n)) {
-      line += '(the pasted text above)';
-    } else if (paste.includes('\n')) {
-      // Keep the paste's own indentation; only the blank lines around it go.
-      pieces.push(line.trim(), paste.replace(/^(?:[ \t]*\n)+/, '').trimEnd());
-      line = '';
-    } else {
-      line += paste;
-    }
-    used.add(n);
-  }
-  pieces.push((line + text.slice(last)).trim());
-  return pieces.filter(Boolean).join('\n\n');
+  return text.replace(PASTE_REF, (match, digits: string) => pastes.get(Number(digits)) ?? match);
 }

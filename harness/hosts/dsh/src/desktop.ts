@@ -40,7 +40,7 @@ export class DesktopVoicePet {
           ...env,
           AMPHIONLIVE_DESKTOP_ORIGIN: address.origin,
           AMPHIONLIVE_DESKTOP_TOKEN: address.token,
-          // The pet shows the interface language every host resolves, fixed for this helper's life.
+          // Initial language until the pet receives its saved voice settings.
           AMPHIONLIVE_LANGUAGE: uiLanguage(),
           // Under this DSH's home, so two apps on DSH (each its own DSH_HOME) keep separate pets.
           AMPHIONLIVE_DESKTOP_DATA_DIR: desktopDataDir(),

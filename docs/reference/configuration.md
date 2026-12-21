@@ -103,7 +103,9 @@ Claude Code and Codex CLI read it again at each `/live` action, so a change appl
 next one without a restart; text a host registers when it loads (the `/live` command
 description, Pi's shortcut names) follows the language at that moment. The browser client
 has its own **Language** switch in its header. Local setup writes this key for the other
-hosts. Product names, commands, config keys and voice names are never translated.
+hosts. The DSH pet uses this setting when **Prompt and pet language** is **Auto**. Choosing
+English or Chinese there also sets the pet and voice window language on save.
+Product names, commands, config keys and voice names are never translated.
 
 ### `frontend`
 

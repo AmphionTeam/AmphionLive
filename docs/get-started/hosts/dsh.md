@@ -193,10 +193,10 @@ reason in its tooltip, until voice changes state; while voice is connecting it c
 even before the start command returns. If the host stops answering, the button shows the
 voice state as syncing and reconnects by itself.
 
-The pet, its menu and the voice window follow the AmphionLive interface language instead:
-`AMPHIONLIVE_LANGUAGE`, else `language` in the [user config](../../reference/configuration.md),
-else the system locale, English when none is English or Chinese. It is read when the pet
-starts.
+In **Voice model**, save **Prompt and pet language** to change the pet, its menu and the
+voice window immediately. **Auto** uses the [AmphionLive interface language](../../reference/configuration.md#language).
+Expand **Session** to see the original DSH conversation title. The title and conversation
+stay in their original language.
 
 **The conversation.** Voice starts with the conversation so far, without what DSH adds for
 the agent (workspace instructions, runtime context, skill lists), and is told the

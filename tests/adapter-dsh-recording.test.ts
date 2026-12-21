@@ -20,7 +20,8 @@ import type {
 import {decodeAmphionLiveNote, type AmphionLiveNote} from '@amphionlive/host-dsh';
 import {isolateAmphionLiveConfig} from './support/config.js';
 
-isolateAmphionLiveConfig();
+// The recording cases below need a WebRTC frontend even when a fresh install defaults to PCM.
+isolateAmphionLiveConfig('codex');
 
 type Listener = (...args: never[]) => unknown;
 

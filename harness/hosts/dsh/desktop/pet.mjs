@@ -1,11 +1,16 @@
 import {Transcript} from './transcript.mjs';
 import {petLanguage, petMessages} from './messages.mjs';
-const language = petLanguage(new URLSearchParams(location.search).get('lang'));
-const t = petMessages(language);
-document.documentElement.lang = language;
-for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
-for (const name of ['aria-label', 'title'])
-  for (const node of document.querySelectorAll(`[data-i18n-${name}]`)) node.setAttribute(name, t(node.getAttribute(`data-i18n-${name}`)));
+let language;
+let t;
+function applyLanguage(tag) {
+  language = petLanguage(tag);
+  t = petMessages(language);
+  document.documentElement.lang = language;
+  for (const node of document.querySelectorAll('[data-i18n]')) node.textContent = t(node.dataset.i18n);
+  for (const name of ['aria-label', 'title'])
+    for (const node of document.querySelectorAll(`[data-i18n-${name}]`)) node.setAttribute(name, t(node.getAttribute(`data-i18n-${name}`)));
+}
+applyLanguage(new URLSearchParams(location.search).get('lang'));
 const bubbleMode = new URLSearchParams(location.search).has('bubble');
 const detailsMode = new URLSearchParams(location.search).has('details');
 // Only the visible surface plays the clip: the pet, or the voice window's avatar.
@@ -15,7 +20,6 @@ document.getElementById('speech').hidden = !bubbleMode;
 document.getElementById('details').hidden = !detailsMode;
 let clip;
 let currentView;
-const STATUS = {hearing:t('status.hearing'), speaking:t('status.speaking'), working:t('status.working'), waiting:t('status.waiting')};
 /** The pet's one-line status; with voice off it only shows on hover. */
 function petStatus(view) {
   if (!view) return t('status.noSession');
@@ -25,7 +29,8 @@ function petStatus(view) {
   if (view.lifecycle === 'stopping') return t('status.stopping');
   if (view.status?.state === 'unavailable') return t('status.unavailable');
   if (view.status?.muted && clip !== 'speaking') return t('status.muted');
-  return STATUS[clip] ?? (view.talkMode === 'push' ? t('status.push', {key: view.pttKey ?? 'F8'}) : t('status.listening'));
+  if (clip !== 'idle') return t(`status.${clip}`);
+  return view.talkMode === 'push' ? t('status.push', {key: view.pttKey ?? 'F8'}) : t('status.listening');
 }
 /**
  * The record button: `on`, this session is being recorded; `armed`, the switch is on for the
@@ -78,12 +83,12 @@ document.addEventListener('keydown', event => {
 }, true);
 document.getElementById('voice-control').onclick = () => window.amphionlivePet.command(currentView?.lifecycle === 'off' ? 'start' : 'stop');
 document.getElementById('pet-mode').onclick = () => window.amphionlivePet.command('mode-pet');
-const transcript = new Transcript(t);
+const transcript = new Transcript((key, params) => t(key, params));
 const element = id => document.getElementById(id);
 let rendered;
 function renderConversation(older = false) {
   const rows = transcript.rows();
-  const signature = JSON.stringify([rows, transcript.live, transcript.beforeSeq, transcript.complete]);
+  const signature = JSON.stringify([language, rows, transcript.live, transcript.beforeSeq, transcript.complete]);
   if (signature === rendered) return;
   rendered = signature;
   const panel = element('conversation');
@@ -159,12 +164,20 @@ function applyPresetToDraft(draft, preset) {
   }
 }
 
+const providerError = /frontend\.provider must be one of/;
+let resolvedProviderError;
+let modelNotice;
+function showTranslatedNotice(tone, key, params) {
+  showModelBanner('m-notice', tone, t(key, params));
+  modelNotice = {tone, key, params};
+}
 function showModelBanner(id, tone, text) {
+  if (id === 'm-notice') modelNotice = undefined;
   const node = element(id);
   if (!node) return;
   node.hidden = !text;
   node.className = `m-banner${tone ? ` ${tone}` : ''}`;
-  node.textContent = text ?? '';
+  node.textContent = providerError.test(text) ? t('error.provider') : text ?? '';
 }
 
 function updateModelChip() {
@@ -339,7 +352,7 @@ async function openModelSheet() {
   showModelBanner('m-probe', '', '');
   await refreshConfig(true);
   if (configSnapshot?.configError) {
-    showModelBanner('m-notice', 'warn', t('model.configInvalid', {error: configSnapshot.configError}));
+    showTranslatedNotice('warn', 'model.configInvalid', {error: configSnapshot.configError});
   }
 }
 
@@ -414,7 +427,8 @@ if (detailsMode) {
       configSnapshot = await window.amphionlivePet.saveConfig(patch);
       modelDraft = draftFromConfig(configSnapshot);
       updateModelChip();
-      showModelBanner('m-notice', 'ok', t('model.saved'));
+      resolvedProviderError = currentView?.status?.reason;
+      showTranslatedNotice('ok', 'model.saved');
     } catch (error) {
       showModelBanner('m-notice', 'error', error instanceof Error ? error.message : String(error));
     } finally {
@@ -463,7 +477,8 @@ if (detailsMode) {
       modelDraft = draftFromConfig(configSnapshot);
       element('m-invite-code').value = '';
       updateModelChip();
-      showModelBanner('m-notice', 'ok', t('model.redeemDone', {server: result.server, name: result.displayName}));
+      resolvedProviderError = currentView?.status?.reason;
+      showTranslatedNotice('ok', 'model.redeemDone', {server: result.server, name: result.displayName});
     } catch (error) {
       showModelBanner('m-notice', 'error', error instanceof Error ? error.message : String(error));
     } finally {
@@ -483,7 +498,7 @@ if (detailsMode) {
       if (configSnapshot) {
         configSnapshot = {...configSnapshot, loginPending: {code: started.code, url: started.url}};
       }
-      showModelBanner('m-notice', 'ok', t('model.loginPending', {code: started.code}));
+      showTranslatedNotice('ok', 'model.loginPending', {code: started.code});
     } catch (error) {
       showModelBanner('m-notice', 'error', error instanceof Error ? error.message : String(error));
     } finally {
@@ -517,12 +532,18 @@ window.amphionlivePet.history(value => {
   renderConversation(value.older);
 });
 window.amphionlivePet.historyError(message => { element('history-error').textContent = t('history.failed', {message}); });
-window.amphionlivePet.subscribe(view => {
+window.amphionlivePet.subscribe((view, nextLanguage) => {
   if (bubbleMode) {
     element('speech-text').textContent = view.bubbleText;
     element('speech').classList.toggle('below', view.below);
     element('speech').style.setProperty('--tail', `${view.tail - 10}px`);
     return;
+  }
+  const languageChanged = nextLanguage && nextLanguage !== language;
+  if (languageChanged) {
+    applyLanguage(nextLanguage);
+    updateModelChip();
+    if (modelNotice) showTranslatedNotice(modelNotice.tone, modelNotice.key, modelNotice.params);
   }
   const wasLocked = modelLocked();
   currentView = view;
@@ -554,7 +575,7 @@ window.amphionlivePet.subscribe(view => {
     transcript.select(view?.selectedSessionId);
     transcript.caption(view?.caption);
     renderConversation();
-    element('session-title').textContent = view?.sessionTitle ?? t('session.none');
+    element('session-title').textContent = t(view?.selectedSessionId ? 'session.current' : 'session.none');
     for (const id of ['devices', 'voice']) element(id).disabled = !view || view.controlPending || view.lifecycle !== 'off';
     element('record').disabled = !view || view.controlPending;
     const recording = recordState(view);
@@ -564,12 +585,15 @@ window.amphionlivePet.subscribe(view => {
     element('record').classList.toggle('unavailable', recording === 'unavailable');
     // A recording that goes on after the switch went off: a click turns it back on.
     element('record').title = t(recording === 'on' && !view.recordingEnabled ? 'record.offTitle' : `record.${recording}Title`);
-    if (!view?.controlPending) element('setting-hint').textContent = t(view?.lifecycle !== 'off' ? 'settings.hintOn' : 'settings.hintOff');
+    if (languageChanged || !view?.controlPending) element('setting-hint').textContent = t(view?.lifecycle !== 'off' ? 'settings.hintOn' : 'settings.hintOff');
     element('notice').classList.toggle('approval', Boolean(view?.approval));
+    if (view?.status?.reason !== resolvedProviderError) resolvedProviderError = undefined;
     if (view?.approval) renderApproval(view.approval);
-    else element('notice').textContent = view?.historyFailed ? t('history.saveFailed') : view?.status?.reason ?? '';
+    else if (view?.historyFailed) element('notice').textContent = t('history.saveFailed');
+    else if (providerError.test(view?.status?.reason)) element('notice').textContent = resolvedProviderError ? '' : t('error.provider');
+    else element('notice').textContent = view?.status?.reason ?? '';
     // Rebuilding select options on every 150 ms poll dismisses an open native menu.
-    if (!element('model-sheet').hidden && wasLocked !== modelLocked()) renderModelSheet();
+    if (!element('model-sheet').hidden && (languageChanged || wasLocked !== modelLocked())) renderModelSheet();
   }
 });
 const talk = document.getElementById('talk');

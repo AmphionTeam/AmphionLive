@@ -29,9 +29,33 @@ it('renders the voice window in English when the host passes en', async () => {
   expect(document.documentElement.lang).toBe('en');
   expect(el('state').textContent).toBe('Voice is off');
   expect(el('pet-mode').textContent).toBe('Back to pet');
-  expect(el('session-title').textContent).toBe('No session attached');
+  expect(el('session-title').textContent).toBe('Current DSH session');
   expect(el('session').textContent).toContain('Session: Untitled session');
   expect(document.body.textContent).not.toMatch(/[一-鿿]/);
+});
+
+it('switches the pet, voice window and provider guidance in place while preserving session content', async () => {
+  const el = await voiceWindow('zh-CN');
+  const view = {selectedSessionId: 's1', sessionTitle: '项目计划', lifecycle: 'off',
+    status: {reason: 'frontend.provider must be one of openai-realtime, amphionlive-1'}};
+  el.push(view, 'en');
+  expect(el('session-title').textContent).toBe('Current DSH session');
+  expect(el('session').textContent).toContain('Session: 项目计划');
+  expect(el('pet-status-text').textContent).toContain('Right-click for menu');
+  expect(el('notice').textContent).toContain('Open Voice model');
+  expect(el('pet-mode').textContent).toBe('Back to pet');
+  expect(el('m-prompt-lang').textContent).toContain('English');
+  const active = {...view, lifecycle: 'on', status: {state: 'speaking'}};
+  el.push(active, 'en');
+  expect(el('pet-status-text').textContent).toBe('Speaking');
+  el.push(active, 'zh-CN');
+  expect(el('pet-status-text').textContent).toBe('正在说');
+  expect(el('pet-mode').textContent).toBe('回到桌宠');
+  el.push(view, 'zh-CN');
+  expect(el('notice').textContent).toContain('重新选择模型');
+  el.push(null, 'en');
+  expect(el('session-title').textContent).toBe('No session attached');
+  expect(el('pet-status-text').textContent).toBe('No session attached');
 });
 
 it('renders the voice window in Chinese when the host passes zh-CN', async () => {
