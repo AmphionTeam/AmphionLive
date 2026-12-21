@@ -846,6 +846,7 @@ export class AmphionLiveController {
           return {
             ...this.runtime.viewFor(owner.id),
             sessionTitle: title ?? null,
+            modelIssue: this.agent?.id === owner.id ? this.adapter?.desktopModelIssue : undefined,
             recordingEnabled: this.recordingEnabled,
             recordingActive: Boolean(this.recorder),
             recordingUnavailable:

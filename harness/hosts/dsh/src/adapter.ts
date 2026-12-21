@@ -35,6 +35,7 @@ import type {
   DshApprovalRequestEvent,
   DshCommandRuntime,
   DshContentBlock,
+  DshEventDataMap,
   DshSession,
   DshUserMessage,
 } from './dsh-types.js';
@@ -59,6 +60,10 @@ export const VOICE_AGENT_GUIDANCE = `AmphionLive voice session: the user is talk
 - During longer work, include brief user-facing progress text in your assistant messages between tool calls, so the user hears what you are doing without watching the screen. Before each new step or after a meaningful finding, write one short sentence saying what you found or what you do next. Do not narrate routine commands.
 - Open your final reply with a one- or two-sentence plain-language summary that works when heard. Keep code, paths, and logs below it, only where they help.
 - Ask any clarifying question in ordinary assistant text.`;
+
+// The voice assistant may have spoken before the DSH turn even started.
+const MAC_VOICE_GUIDANCE =
+  'For an explicit voice request to open a local app or folder on this Mac, use the available DSH tools and follow the current permission policy. For example, use /usr/bin/open -a Calendar to launch Calendar, or /usr/bin/open with a verified, quoted directory path to show it in Finder. Ask which folder if ambiguous. Treat the spoken reply as background. Only report success after checking the tool result, and tell the user if DSH needs their approval.';
 
 /** How long an interrupt waits for the aborted turn to stop before failing the task. */
 const INTERRUPT_GIVE_UP_MS = 30_000;
@@ -129,6 +134,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
     emit: event => this.emit(event),
   });
   private taskError: string | undefined;
+  private modelIssue?: 'signIn' | 'credentials';
   private readonly toolNames = new Map<string, string>();
   private interrupt: Interrupt | undefined;
   private readonly submissions = new Map<string, string[]>();
@@ -153,6 +159,11 @@ export class DshHarnessAdapter implements HarnessAdapter {
     return this.agent.session;
   }
 
+  /** Only a classified failure reaches the pet. Provider diagnostics stay in DSH. */
+  get desktopModelIssue() {
+    return this.modelIssue;
+  }
+
   /** Installs the voice guidance while the session is live; safe to skip. */
   installGuidance(): void {
     try {
@@ -162,7 +173,10 @@ export class DshHarnessAdapter implements HarnessAdapter {
       this.guidanceDisposer = systemPrompt?.section({
         name: 'amphionlive-voice',
         order: 900,
-        text: VOICE_AGENT_GUIDANCE,
+        text:
+          process.platform === 'darwin'
+            ? `${VOICE_AGENT_GUIDANCE}\n- ${MAC_VOICE_GUIDANCE}`
+            : VOICE_AGENT_GUIDANCE,
       });
     } catch {
       this.guidanceDisposer = undefined;
@@ -641,6 +655,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
 
   private handleTurnStart(): void {
     if (this.listeners.size === 0) return;
+    this.modelIssue = undefined;
     const taskId = this.pendingTaskId ?? this.createTaskId();
     this.clearPending();
     this.activeTaskId = taskId;
@@ -719,12 +734,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
     this.reporter.toolEnded(name, Boolean(result.message.isError || result.error), callId);
   }
 
-  private handleTurnEnd(
-    reason:
-      | {kind: 'aborted' | 'completed' | 'blocked' | 'max-tokens' | 'interrupted' | 'forked'}
-      | {kind: 'error'; error: {message: string}}
-      | undefined
-  ): void {
+  private handleTurnEnd(reason: DshEventDataMap['turn/end']['reason']): void {
     const taskId = this.activeTaskId;
     this.reporter.unwatch();
     this.completedReply = undefined;
@@ -744,6 +754,10 @@ export class DshHarnessAdapter implements HarnessAdapter {
     } else if (reason?.kind === 'blocked') {
       this.emit({type: 'task.failed', taskId, error: 'Turn was blocked'});
     } else if (reason?.kind === 'error' || this.taskError) {
+      if (reason?.kind === 'error' && this.admittedDelegations.size > 0) {
+        if (reason.error.code === 'ACCOUNT_SIGN_IN_REQUIRED') this.modelIssue = 'signIn';
+        if (reason.error.code === 'MISSING_CREDENTIAL') this.modelIssue = 'credentials';
+      }
       this.emit({
         type: 'task.failed',
         taskId,

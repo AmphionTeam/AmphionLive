@@ -78,6 +78,7 @@ export interface DesktopVoiceOwner {
   snapshot():
     | (AmphionLiveVoiceView & {
         readonly sessionTitle?: string | null;
+        readonly modelIssue?: 'signIn' | 'credentials';
         readonly recordingEnabled?: boolean;
         /** The running session is being recorded (the switch may have changed since it started). */
         readonly recordingActive?: boolean;

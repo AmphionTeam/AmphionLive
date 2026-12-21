@@ -224,6 +224,11 @@ own prompt after 60 s without a spoken answer, and the Trajectory row says so. W
 AmphionLive-1.0 it stays in DSH's prompt
 ([approvals by voice](../../user-guide/voice.md#approvals-by-voice)).
 
+**Voice works but the action stalls.** Open the DSH conversation bound to the pet.
+If the pet shows **Review in DSH**, review the pending action there. If it asks you
+to sign in or check model settings, configure the conversation model in DSH and
+repeat your request. The voice model and the DSH agent use separate credentials.
+
 ## Where files go
 
 | What | Where | Override |

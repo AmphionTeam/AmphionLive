@@ -92,6 +92,24 @@ describe('DshHarnessAdapter', () => {
     }
   });
 
+  it.each([
+    ['ACCOUNT_SIGN_IN_REQUIRED', 'signIn', '帮我打开日历'],
+    ['MISSING_CREDENTIAL', 'credentials', 'Open the Downloads folder in Finder'],
+  ])('reports %s for the delegated turn and clears it on retry', async (code, issue, text) => {
+    await adapter.submit({mode: 'new', text, delegationId: 'd1'});
+    const message = agent.followups[0];
+    expect(message.content).toEqual([{type: 'text', text}]);
+    emitSession(makeEvent(1, 'turn/start', {turn: 1}));
+    emitSession(makeEvent(2, 'user/message', message));
+    const reason = {kind: 'error', error: {code, message: 'provider diagnostic'}};
+    emitSession(makeEvent(3, 'turn/end', {reason}));
+    expect(adapter.desktopModelIssue).toBe(issue);
+    emitSession(makeEvent(4, 'turn/start', {turn: 2}));
+    expect(adapter.desktopModelIssue).toBeUndefined();
+    emitSession(makeEvent(5, 'turn/end', {reason}));
+    expect(adapter.desktopModelIssue).toBeUndefined();
+  });
+
   it('submits a new instruction as a user followup', async () => {
     const taskId = await adapter.submit({text: 'fix the bug', mode: 'new'});
     expect(taskId).toMatch(/^dsh-task-/);

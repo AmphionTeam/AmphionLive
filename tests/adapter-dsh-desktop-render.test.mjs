@@ -58,6 +58,23 @@ it('switches the pet, voice window and provider guidance in place while preservi
   expect(el('pet-status-text').textContent).toBe('No session attached');
 });
 
+it('shows on-screen DSH approvals and conversation model failures in both languages', async () => {
+  const el = await voiceWindow('en');
+  const view = {lifecycle: 'on', selectedSessionId: 's1', status: {state: 'listening'}};
+  el.push({...view, status: {state: 'approval'}, working: true});
+  expect(el('pet-status-text').textContent).toBe('Review in DSH');
+  expect(el('state').textContent).toBe('Review in DSH');
+  expect(el('mode-hint').textContent).toContain('pending action');
+  el.push({...view, modelIssue: 'signIn'});
+  expect(el('pet-status-text').textContent).toBe('Sign in to DSH');
+  el.push({...view, modelIssue: 'credentials'}, 'zh-CN');
+  expect(el('mode-hint').textContent).toContain('对话模型的 API Key');
+  el.push({...view, status: {state: 'approval'}, approval: {title: 'bash', approveWord: 'yes', denyWord: 'no'}});
+  expect(el('notice').textContent).toContain('请说 yes 或 no');
+  el.push(view);
+  expect(el('pet-status-text').textContent).toBe('聆听中');
+});
+
 it('renders the voice window in Chinese when the host passes zh-CN', async () => {
   const el = await voiceWindow('zh-CN');
   expect(document.documentElement.lang).toBe('zh-CN');

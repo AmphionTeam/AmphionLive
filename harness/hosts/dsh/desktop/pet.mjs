@@ -20,14 +20,22 @@ document.getElementById('speech').hidden = !bubbleMode;
 document.getElementById('details').hidden = !detailsMode;
 let clip;
 let currentView;
+// AmphionLive-1.0 leaves approval to DSH. Only voice approvals have spoken answer words.
+function dshAction(view) {
+  if (view?.lifecycle !== 'on' || view.approval || view.controlPending) return;
+  if (view.status?.state === 'approval') return 'approval';
+  if (!view.working && view.status?.state === 'listening') return view.modelIssue;
+}
+
 /** The pet's one-line status; with voice off it only shows on hover. */
-function petStatus(view) {
+function petStatus(view, action) {
   if (!view) return t('status.noSession');
   if (view.controlPending) return t('status.pending');
   if (view.lifecycle === 'off') return t('status.off');
   if (view.lifecycle === 'connecting') return t('status.connecting');
   if (view.lifecycle === 'stopping') return t('status.stopping');
   if (view.status?.state === 'unavailable') return t('status.unavailable');
+  if (action) return t(`status.${action}`);
   if (view.status?.muted && clip !== 'speaking') return t('status.muted');
   if (clip !== 'idle') return t(`status.${clip}`);
   return view.talkMode === 'push' ? t('status.push', {key: view.pttKey ?? 'F8'}) : t('status.listening');
@@ -41,6 +49,16 @@ function recordState(view) {
   if (view?.recordingActive) return 'on';
   if (!view?.recordingEnabled) return 'off';
   return view.recordingUnavailable ? 'unavailable' : 'armed';
+}
+function windowStatus(view, action) {
+  if (!view) return t('status.noSession');
+  if (view.controlPending) return t('state.pending');
+  if (action) return t(`status.${action}`);
+  if (view.lifecycle !== 'on') return t(`state.${view.lifecycle}`);
+  if (view.working) return t('state.working');
+  const state = view.status?.state;
+  return ['speaking', 'hearing', 'listening', 'unavailable'].includes(state)
+    ? t(`state.${state}`) : t('state.on');
 }
 function modeHint(view) {
   if (!view) return t('hint.noSession');
@@ -553,7 +571,7 @@ window.amphionlivePet.subscribe((view, nextLanguage) => {
   talk.title = t('talk.title', {label});
   const next = view?.lifecycle !== 'on' ? 'idle'
     : view.status?.state === 'speaking' ? 'speaking'
-    : view.approval ? 'waiting'
+    : view.approval || view.status?.state === 'approval' ? 'waiting'
     : view.status?.state === 'hearing' ? 'hearing'
     : view.working ? 'working' : 'idle';
   if (next !== clip) {
@@ -564,13 +582,14 @@ window.amphionlivePet.subscribe((view, nextLanguage) => {
   document.body.dataset.state = next;
   document.body.dataset.lifecycle = view?.lifecycle ?? 'off';
   document.body.dataset.muted = String(view?.lifecycle === 'on' && Boolean(view.status?.muted));
-  element('pet-status-text').textContent = petStatus(view);
+  const action = dshAction(view);
+  element('pet-status-text').textContent = petStatus(view, action);
   if (detailsMode) {
     const control = document.getElementById('voice-control');
     control.querySelector('.label').textContent = label;
     control.disabled = !view?.primaryEnabled;
-    element('mode-hint').textContent = modeHint(view);
-    document.getElementById('state').textContent = view ? view.controlPending ? t('state.pending') : ({off:t('state.off'), connecting:t('state.connecting'), stopping:t('state.stopping'), on: view.working ? t('state.working') : ({speaking:t('state.speaking'), hearing:t('state.hearing'), listening:t('state.listening'), unavailable:t('state.unavailable')}[view.status?.state] ?? t('state.on'))})[view.lifecycle] : t('status.noSession');
+    element('mode-hint').textContent = action ? t(`notice.${action}`) : modeHint(view);
+    element('state').textContent = windowStatus(view, action);
     document.getElementById('session').textContent = view ? [t('session.bound', {title: view.sessionTitle ?? t('session.untitled')}), view.selectedSessionId, t('session.sends'), t(view.lifecycle === 'off' ? 'session.changeOff' : 'session.changeOn')].join('\n') : '';
     transcript.select(view?.selectedSessionId);
     transcript.caption(view?.caption);
