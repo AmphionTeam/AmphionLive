@@ -149,10 +149,10 @@ unique values. Native VoiceControl also permits these bounded string fields.
 The training template supplies `delegate` and `memory`. Memory is inactive.
 No entries are read or written.
 
+### Runtime limits and fast start
+
 The decoder generates text and tool calls independently of the 80 ms audio grid.
-The yield head scores incoming frames with the learned null state during generation
-and the contextual state when idle. Reconnect before 10 minutes of audio or 16,384
-decoder slots, whichever comes first.
+Reconnect before 10 minutes of audio or 16,384 decoder slots, whichever comes first.
 
 The example uses `--fast-start` for English desktop requests.
 This uses the same optimized Thinker and encoder. After at least

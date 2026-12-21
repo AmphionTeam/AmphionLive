@@ -81,21 +81,21 @@ it('switches voice models and redeems invite codes directly inside the voice win
     account: null,
     loginPending: null,
     voices: ['serena', 'vivian'],
-    hostedAppUrl: 'https://live.amphiondev.com/app/',
-    hostedWebsocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+    hostedAppUrl: 'https://amphionlive.github.io/',
+    hostedWebsocketUrl: 'wss://live.fourhz.ai/api/preview/voice',
   };
   const hostedConfig = {
     ...initialConfig,
     preset: 'amphionlive',
     provider: 'amphionlive-1',
-    websocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+    websocketUrl: 'wss://live.fourhz.ai/api/preview/voice',
     apiKeyEnv: 'AMPHIONLIVE_HOSTED_API_KEY',
     hasApiKey: true,
   };
   const getConfig = vi.fn(async () => initialConfig);
   const saveConfig = vi.fn(async () => hostedConfig);
   const redeemInvite = vi.fn(async () => ({
-    server: 'https://live.amphiondev.com',
+    server: 'https://live.fourhz.ai',
     displayName: 'Tester',
     credentialKind: 'key',
     config: hostedConfig,
@@ -103,7 +103,7 @@ it('switches voice models and redeems invite codes directly inside the voice win
   const probeServer = vi.fn(async () => ({
     status: 'ready',
     latencyMs: 25,
-    detail: 'Connected to https://live.amphiondev.com',
+    detail: 'Connected to https://live.fourhz.ai',
   }));
   window.amphionlivePet = {
     subscribe: callback => (push = callback),
@@ -128,7 +128,7 @@ it('switches voice models and redeems invite codes directly inside the voice win
   await vi.waitFor(() => expect(document.getElementById('model-sheet').hidden).toBe(false));
   const hostedPreset = document.querySelector('#m-presets [data-preset="amphionlive"]');
   hostedPreset.click();
-  expect(document.getElementById('m-ws-url').value).toBe('wss://live.amphiondev.com/v1/realtime');
+  expect(document.getElementById('m-ws-url').value).toBe('wss://live.fourhz.ai/api/preview/voice');
 
   // A native select may stay open across many desktop polls. Replacing even its
   // default option's text can dismiss the menu before the user chooses a value.
@@ -162,7 +162,7 @@ it('switches voice models and redeems invite codes directly inside the voice win
     voice: 'vivian',
     promptLanguage: 'en',
     provider: 'amphionlive-1',
-    websocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+    websocketUrl: 'wss://live.fourhz.ai/api/preview/voice',
   }));
   expect(document.getElementById('model-chip').textContent).toBe('AmphionLive-1.0');
 
@@ -175,6 +175,6 @@ it('switches voice models and redeems invite codes directly inside the voice win
   document.getElementById('m-hosted-card').dispatchEvent(new Event('submit', {bubbles: true, cancelable: true}));
   await vi.waitFor(() => expect(redeemInvite).toHaveBeenCalledWith({
     code: 'TEST-1234-ABCD',
-    websocketUrl: 'wss://live.amphiondev.com/v1/realtime',
+    websocketUrl: 'wss://live.fourhz.ai/api/preview/voice',
   }));
 });

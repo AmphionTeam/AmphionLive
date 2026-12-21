@@ -23,6 +23,7 @@ import {
 } from '@amphionlive/core/locale';
 import type {UiLanguage} from '@amphionlive/core/locale';
 import {
+  DEFAULT_VOICE_FRONTEND,
   amphionLiveEnv,
   amphionLiveEnvNames,
   canonicalEnvName,
@@ -274,11 +275,14 @@ export function resolveFrontendConfig(
   requireApiKey = true
 ): RealtimeApiOptions & {model: string; voice: string; provider?: string} {
   validateConfig(config);
-  const frontend = config.frontend ?? {};
+  // A host that supplies a cloud frontend directly still owns its connection settings.
+  const custom = overrides.provider || overrides.baseUrl || overrides.protocol || overrides.model;
+  const frontend: AmphionLiveFrontendConfig =
+    config.frontend ?? (custom ? {} : DEFAULT_VOICE_FRONTEND);
   const apiKeyEnv = canonicalEnvName(frontend.apiKeyEnv ?? 'AMPHIONLIVE_REALTIME_API_KEY');
   const apiKey = overrides.apiKey ?? amphionLiveEnv(apiKeyEnv, env) ?? '';
   // A local deployment (AmphionLive-1.0) usually takes no key; send one only if set.
-  const keyed = !KEYLESS_FRONTENDS.includes(frontend.provider ?? '');
+  const keyed = !KEYLESS_FRONTENDS.includes(overrides.provider ?? frontend.provider ?? '');
   if (requireApiKey && keyed && !apiKey.trim())
     throw new Error(`Realtime API key is missing. Set ${apiKeyEnv}.`);
   const options = {
@@ -331,7 +335,7 @@ export function resolveFrontendConfig(
 
 /** Every frontend name the validator accepts: built-ins plus anything registered. */
 function knownFrontends(): string[] {
-  return [...new Set<string>([...BUILTIN_FRONTENDS, ...listFrontends()])];
+  return [...new Set<string>(['codex', ...BUILTIN_FRONTENDS, ...listFrontends()])];
 }
 
 /**
@@ -458,7 +462,7 @@ export function frontendConfigured(options: FrontendConfigOptions): boolean {
   return Boolean(
     options.realtime ||
       options.createFrontendProvider ||
-      loadAmphionLiveConfig(options.configPath).frontend
+      loadAmphionLiveConfig(options.configPath).frontend?.provider !== 'codex'
   );
 }
 

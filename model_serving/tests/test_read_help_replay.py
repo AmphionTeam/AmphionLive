@@ -186,7 +186,7 @@ def test_pending_lookup_yields_to_new_user_input_and_times_out(monkeypatch):
     r.lookup('duplex', 80, 3.)
     r.s.expire_read_help(4.)
     assert r.s.wants_step()
-    r.receipt('duplex', 80, 4.001)
+    r.receipt('duplex', 80, 6.001)
     r.prefill()
     assert r.events[-1]['reason'] == 'no_pending_call'
 
@@ -202,3 +202,41 @@ def test_delegation_still_waits_for_the_new_turn(monkeypatch):
     r.s.f = r.s.frames_ready
     r.prefill()
     assert r.prefilled == ['result done\nbackground result']
+
+
+def test_same_lookup_can_arrive_after_model_resumes(monkeypatch):
+    r = Replay(monkeypatch, True)
+    r.lookup('benchmarks', 233, 19.730)
+    r.s.expire_read_help(20.731)
+    assert r.s.wants_step()  # the microphone and model are no longer held
+    r.receipt('wrong frame', 231, 21.)
+    r.prefill()
+    assert not r.prefilled
+    r.receipt('benchmarks', 233, 21.900)
+    r.prefill()
+    r.receipt('duplicate', 233, 21.901)
+    r.prefill()
+    assert r.prefilled == ['benchmarks']
+    assert r.events[-1]['reason'] == 'no_pending_call'
+
+
+@pytest.mark.parametrize('changed', ['speech', 'typed', 'reply', 'tool'])
+def test_late_lookup_cannot_displace_another_turn(monkeypatch, changed):
+    r = Replay(monkeypatch, True)
+    r.lookup('benchmarks', 233, 19.730)
+    r.s.expire_read_help(20.731)
+    if changed == 'speech':
+        r.s.spoken_turns.observe([(1, .05)] * 8, 236, False)
+    elif changed == 'typed':
+        r.server._input_text(1, {'role': 'user', 'text': 'new question', 'respond': True}, r.hold, True, 21.)
+    elif changed == 'reply':
+        r.reply(1, 21.)
+    else:
+        r.lookup('models', 242, 21.)
+    r.receipt('benchmarks', 233, 21.900)
+    r.prefill()
+    assert 'benchmarks' not in r.prefilled
+    if changed == 'tool':
+        r.receipt('models', 242, 21.95)
+        r.prefill()
+        assert r.prefilled == ['models']

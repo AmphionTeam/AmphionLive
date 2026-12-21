@@ -22,8 +22,7 @@ task they came for.
 - One idea per paragraph, one to three sentences.
 - Steps are an imperative sentence, a command block, and one sentence with the expected
   result.
-- Explain why in one sentence at most. Longer reasons go to
-  [decisions.md](../project/decisions.md) or a design doc, linked.
+- Explain why in one sentence at most. Link to a design doc for longer explanations.
 - Put a caveat where the reader needs it, once. Rare cases go to troubleshooting or
   "Known limitations".
 - Table cells are short phrases. A cell that needs two sentences belongs in prose.
@@ -54,7 +53,7 @@ After:
 
 ## Words
 
-Use the canonical terms in [glossary.md](../glossary.md).
+Use the same terms as the interface and the code.
 
 | Say | Do not say |
 | --- | --- |
@@ -87,7 +86,6 @@ Name packages by npm name in prose (`@amphionlive/core`) and by folder in file t
   `voice model -> core -> adapter -> coding agent`.
 - Relative links between docs, with GitHub anchors. Package READMEs are published, so they
   link with absolute URLs under `https://github.com/AmphionTeam/AmphionLive/blob/main/`.
-- Mark lab material "(internal)".
 
 ## Page shapes
 
@@ -95,15 +93,14 @@ Name packages by npm name in prose (`@amphionlive/core`) and by folder in file t
 | --- | --- | --- |
 | Front door | `README.md` | What AmphionLive is, hosts, a short install, links by audience |
 | Get started | `docs/get-started/` | Goal sentence; numbered steps, each ending with a check; next steps |
-| Host page | `docs/hosts/<host>.md` | The shape below |
+| Host page | `docs/get-started/hosts/<host>.md` | The shape below |
 | User guide | `docs/user-guide/` | Host-neutral behavior; one table of per-host differences |
 | Reference | `docs/reference/` | Exhaustive tables, one row per key, variable, path or field |
 | Troubleshooting | `docs/get-started/troubleshooting.md` | `Symptom \| Fix` tables; a fix that needs commands gets its own section with **Symptom.**, **Check.**, **Fix.** |
 | Architecture | `docs/architecture/` | One-sentence definition; a flow line or diagram; a `Part \| Duty \| Doc` table; contracts, invariants, code map |
 | Contributing | `CONTRIBUTING.md`, `docs/contributing/` | Rules and procedures as lists and tables |
-| Project, design | `docs/project/`, `docs/design/` | Positioning and decisions; proposals with a status ([design/README.md](../design/README.md)) |
-| Lab | `docs/lab/` | Internal research material, marked in its first line |
-| Package README | `harness/hosts/codex-cli/`, `harness/hosts/dsh/` | What it is, absolute links, build and verify; release staging copies it, so it stays at that path |
+| Design | `docs/design/` | Proposals with a status ([design/README.md](../design/README.md)) |
+| Package README | `harness/hosts/claude-code/`, `harness/hosts/codex-cli/`, `harness/hosts/dsh/` | What it is, absolute links, build and verify; release staging copies it, so it stays at that path |
 
 Every host page has these sections, in order: a goal sentence with links to install and
 the shared guides; `## Install`; `## Start a voice session`; `## Commands`
@@ -114,8 +111,7 @@ the shared guides; `## Install`; `## Start a voice session`; `## Commands`
 ## No history
 
 Do not narrate change: avoid "now", "no longer", "new", "previously", dates of changes,
-and pull request or issue numbers. [decisions.md](../project/decisions.md) and design docs
-are exempt; history is their purpose.
+and pull request or issue numbers. Design docs may include decision history.
 
 ## What never goes in docs
 
@@ -137,8 +133,6 @@ are exempt; history is their purpose.
 6. How the code works: `docs/architecture/`.
 7. How to contribute, test or release: `docs/contributing/`.
 8. A proposal not built yet: `docs/design/`, with a status.
-9. Research data or the lab: `docs/lab/`.
-10. Scope, direction or a decision: `docs/project/`.
 
 Progress notes and investigation logs go in issues or on the roadmap, not in the
 repository. Add every new doc to [docs/README.md](../README.md) in the same pull request.
@@ -161,15 +155,15 @@ repository. Add every new doc to [docs/README.md](../README.md) in the same pull
 | A dataset or export format | [datasets.md](../recording/datasets.md) |
 | A check, script, workflow or toolchain version | [testing.md](testing.md) or [development.md](development.md) |
 | The release process | [releasing.md](releasing.md) |
-| Scope or direction | [decisions.md](../project/decisions.md), as a dated entry |
 | A published package's behavior | Its package README |
 | A doc's path | Every link to it and every code comment naming it (`git grep 'docs/'`) |
 
 ## The docs check
 
 `pnpm docs:check` (`scripts/check-docs.mjs`) runs in CI on every pull request. It reads
-every Markdown file git lists, except the agent skills in `harness/hosts/*/plugin/skills/`, and
-prints `path:line: message` per problem.
+every Markdown file git lists, except the agent skills in `harness/hosts/*/plugin/skills/`
+and copied site Markdown in `demos/workspaces/{fourhz,amphionteam}/` (other than `README.md`
+and `AGENTS.md`), and prints `path:line: message` per problem.
 
 | Rule | Fails on | Fix |
 | --- | --- | --- |

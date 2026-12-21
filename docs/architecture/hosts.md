@@ -4,7 +4,7 @@ A host plugs into AmphionLive through its adapter, which implements core's `Harn
 contract; this page has that contract and how Pi, Claude Code, Codex CLI and DSH each meet
 it. What `/live` adds on top is in [controller.md](controller.md), the hand-off between the
 two models in [voice-interaction.md](voice-interaction.md), and what users see on each host
-page under `docs/hosts/`, starting with [hosts/pi.md](../get-started/hosts/pi.md).
+page under `docs/get-started/hosts/`, starting with [hosts/pi.md](../get-started/hosts/pi.md).
 
 ```text
 host events and UI <-> adapter (HarnessAdapter, ControlledHarness) <-> core and the controller
@@ -19,7 +19,7 @@ optional members switch features off where a host lacks them.
 
 | Member | What core expects | When it is called |
 | --- | --- | --- |
-| `getCodexCredential()` | The ChatGPT voice login token | Only by the controller (and DSH's controller), for a voice start with no frontend configured |
+| `getCodexCredential()` | The ChatGPT voice login token | Only by the controller (and DSH's controller), for a voice start with ChatGPT voice selected |
 | `readContext()` | Recent conversation, oldest first, untrimmed: core fits it into 5000 tokens for the voice model and 6000 characters for a draft cleanup | At session start, and when draft mode cleans up a draft |
 | `submit(submission)` | Hand one instruction to the coding agent and resolve to the task id that will report it. `mode` is `new`, `steer` (picked up after the current step) or `interrupt` (stop the step now and redirect); `context` holds the voice turns no earlier delegation carried (at most the last 12), `images` the images it names | For every delegation that is not a stop phrase, control word, command or draft |
 | `listCommands()` | The host's slash commands | Nothing in core or the controller calls it |
@@ -156,7 +156,7 @@ Claude Code runs plugin code without Node, so `harness/hosts/claude-code` has tw
 ### The wire
 
 The protocol lives in one file, `plugin/hooks/protocol.ts`, which the host re-exports
-(`src/protocol.ts`). It is `PROTOCOL_VERSION` 2.
+(`src/protocol.ts`). It is `PROTOCOL_VERSION` 3.
 
 | Direction | Transport | Messages |
 | --- | --- | --- |
@@ -210,7 +210,7 @@ installer never trusts the hooks for the user: they are reviewed in Codex CLI's 
 | `listCommands`, `runCommand` | `[]`; only `/live …` runs, through the controller, and anything else returns false |
 | `cancel` | A queued task reports as stopped at once; the active one gets a `cancel` instruction |
 | `answerApproval` | Throws: approvals stay in Codex CLI's native dialog |
-| `onBackendEvent` | Results from `task_result` or from the `Stop` hook's last assistant message; tool activity from `PreToolUse` and `PostToolUse` (tools whose name contains `livecode` are skipped), through `TaskReporter` |
+| `onBackendEvent` | Results from `task_result` or from the `Stop` hook's last assistant message; tool activity from `PreToolUse` and `PostToolUse` (tools whose name contains `amphionlive` are skipped), through `TaskReporter` |
 | `recordTranscript` | Written to AmphionLive's session log, for export |
 | `setVoiceApprovals`, `summarizeText`, `complete` | Not implemented: no paste summaries and no draft cleanup |
 | `ui` | State returned in MCP results: the status, the caption, and messages (notices and settled exchange lines) that `listen` and every tool call hand back. No level meter, no approval card, no `showDraft`: draft mode is refused |
@@ -277,17 +277,22 @@ shared one, because:
 It shares `startLiveSession` and `memoriesBeside` (core), `selectFrontend` with the lab's
 frontends registered, `withVoiceLog` (lab), `microphoneLock` and `failureReason`
 (`@amphionlive/core/host-support`), and from `@amphionlive/controller` only
-`createAudioEngine`, `createCodexProvider`, `diagnosticLog`, the remembered-switch helpers
-`rememberedSwitches` and `saveRememberedSwitches` (`harness/controller/src/remember.ts`),
-and `CONTROLLER_MESSAGES` with `localized` and `refreshLanguage` for the `remember`
-notices. Nothing else in the shared controller reaches DSH: `setup`, `notify`, `draft`,
-`talk`, `status`, `config` and the AmphionLive-1.0 `mode` are not DSH actions, and a feature added to
+`createCodexProvider`, `diagnosticLog`, the remembered-switch helpers `rememberedSwitches`
+and `saveRememberedSwitches` (`harness/controller/src/remember.ts`), and
+`CONTROLLER_MESSAGES` (formatted in fixed English via `formatMessage` and `translator`
+from `@amphionlive/core/locale` for `remember`, `login`, and `logout` notices). DSH
+defines its own `createAudioEngine()` so sidecar logs go to `diagnosticLog`. Nothing else
+in the shared controller reaches DSH: `setup`, `notify`, `draft`, `talk`, `status`, and
+the AmphionLive-1.0 `mode` are not DSH actions, and a feature added to
 `harness/controller` must be ported to `src/commands.ts` and the DSH controller to reach
 DSH.
 
 | DSH `/live` action | What it does |
 | --- | --- |
 | `start`, `stop`, `toggle` | Voice on and off for the agent that ran the command |
+| `model [preset]` | Pick or switch the active voice model preset |
+| `config [field value]` | Show or update active frontend fields (API keys refused in chat) |
+| `login`, `logout` | Sign this computer in to or out of an AmphionLive server account |
 | `text [on\|off]` | Offer plain composer text to the active voice frontend, enabled by default |
 | `mode [pet\|plain]` | The desktop presentation |
 | `record [on\|off]` (internal) | Records sessions started after the change |
@@ -295,8 +300,9 @@ DSH.
 | `mute`, `unmute` | The microphone, while voice is on, as in Pi |
 | `ptt [on\|off]` | Push-to-talk; the key is `AMPHIONLIVE_PTT_KEY`, **F1** to **F12**, by default **F8** |
 | `remember [on\|off]` | Keeps `ptt`, `text`, `record` and the mode (as `plain`) in the shared `switches` section, read once when the controller is built; writes keep the keys other hosts wrote |
-| `devices`, `voice` | Pickers, while voice is off; kept in memory only |
-| `start-owned`, `stop-owned`, `surface external\|builtin`, `ptt down\|up\|tap\|cancel …` | Hidden: used by the client, the voice window and the pet API |
+| `devices`, `voice` | Pickers while voice is off; devices and ChatGPT voice stay in memory, while `frontend.voice` is saved to `config.json` for configured frontends |
+| `surface [external\|builtin]` | Switch between DSH's built-in pet/window and an external pet |
+| `start-owned`, `stop-owned`, `ptt down\|up\|tap\|cancel …` | Hidden: used by the client, the voice window and the pet API |
 
 `/live-note` and `/live-export-log` are AmphionLive's own log-only commands, which the adapter
 hides from `listCommands` and `runCommand`. The user-facing side is in

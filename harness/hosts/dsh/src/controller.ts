@@ -673,7 +673,7 @@ export class AmphionLiveController {
     const parts = trimmed.split(/\s+/);
     const first = parts[0].toLowerCase();
     if (first === 'reset') {
-      return this.selectModel(agent, 'codex');
+      return this.selectModel(agent, 'amphionlive-local');
     }
     if (first === 'use' || first === 'preset' || first === 'model-preset') {
       return this.selectModel(agent, parts.slice(1).join(' '));

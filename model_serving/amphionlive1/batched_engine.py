@@ -4,7 +4,7 @@
 
 - ``frame_input``: what the session feeds the Thinker for its next frame (the token it wrote last or the yield
   embedding, its encoder frame, closed/open, the start-pad bias): the part of ``_step`` before the model.
-- ``frame_output``: the step's token, runner-up, pad margin, yield probability and hidden state in; reply, yield,
+- ``frame_output``: the step's token, runner-up, pad margin, yield probability in; reply, yield,
   talker and tool-call bookkeeping as in ``_step``; events out.
 - A ``<tool_call>`` no longer blocks the frame loop: the session switches to writing it, one token per step
   (``tool_input`` / ``tool_output``, no user audio, as the single-session loop writes it between frames), while its
@@ -52,7 +52,7 @@ from amphionlive1 import model as dx
 from amphionlive1.batched_thinker import BatchedThinker
 from amphionlive1.deferred_listening import advance_yield, speech_grace_frames
 from amphionlive1.encoder import FRAME_SAMPLES
-from amphionlive1.tool_turn import READ_HELP_TIMEOUT, deferred_result
+from amphionlive1.tool_turn import READ_HELP_GRACE, READ_HELP_TIMEOUT, deferred_result
 from amphionlive1.engine import (MODES, InvalidGeneratedToolCall, ReplyTiming, checked_session_call, speech_at,
                                  tool_recovery_ids, tool_rejection_message)
 from amphionlive1.idle import PostReplyIdle, listening
@@ -81,6 +81,7 @@ class BatchedSession(ReplyTiming):
     last_audio_rid = None
     inline_read_help = False
     pending_read_help: Optional[tuple[int, float]] = None
+    late_read_help: Optional[tuple[int, float]] = None
 
     def __init__(self, engine: 'Engine', sid: int, *, mode: str, memories=(), voice: Optional[str] = None,
                  yield_threshold: float = 0.25, eos_threshold: float = 0.8, start_pad_bias: float = 0.0,
@@ -171,6 +172,25 @@ class BatchedSession(ReplyTiming):
         origin, deadline = self.pending_read_help
         if self.spoken_turns.supersedes(origin) or now >= deadline:
             self.pending_read_help = None
+            # The one-second wait bounds model latency. A slow browser can still
+            # deliver this exact result until a new user turn, tool, or reply.
+            if not self.spoken_turns.supersedes(origin) and self.reply is None:
+                self.late_read_help = (origin, deadline + READ_HELP_GRACE)
+
+    def accept_read_help(self, origin: int, now: float) -> bool:
+        self.expire_read_help(now)
+        if self.pending_read_help is not None:
+            if self.pending_read_help[0] != origin:
+                return False
+            self.pending_read_help = None
+            return True
+        late = self.late_read_help
+        if late is None or late[0] != origin:
+            return False
+        self.late_read_help = None
+        return (now < late[1] and not self.spoken_turns.supersedes(origin)
+                and self.reply is None and self.tool is None and not self.in_header
+                and not self.inserts and not self.prefill_queue)
 
     def _bias_open(self, f: int) -> bool:
         if self.bias_window is None:
@@ -243,7 +263,7 @@ class BatchedSession(ReplyTiming):
         return {'row': self.row, 'token': token_in, 'yield_in': consumed, 'user': frame, 'closed': closed,
                 'bias': bias}
 
-    def frame_output(self, token: int, alt: int, margin: float, yprob: float, hidden: torch.Tensor,
+    def frame_output(self, token: int, alt: int, margin: float, yprob: float,
                      step_seconds: float, listening: Optional[dict] = None) -> list[dict]:
         f, consumed = self.f, self.consumed
         events: list[dict] = []
@@ -288,7 +308,7 @@ class BatchedSession(ReplyTiming):
                 self._tell('finished', reply['rid'])
             else:
                 reply['ids'].append(token)
-                self._tell('token', reply['rid'], token, hidden)
+                self._tell('token', reply['rid'], token)
                 text = mimo_decode(self.model, reply['ids'])
                 if len(text) > reply['sent_chars'] and not text.endswith('�'):
                     events.append({'type': 'reply.text', 'frame': f, 'delta': text[reply['sent_chars']:]})
@@ -297,13 +317,14 @@ class BatchedSession(ReplyTiming):
             # One-frame header: the rest is fixed text, written between frames (open, no user audio) like a tool call.
             self.tool = {'forced': [self.im_start] + self.header_tail[:-1]}
             if self.decision_with_word:
-                self.tool.update(first_word=True, hidden=hidden.clone(), f=f)
+                self.tool.update(first_word=True, f=f)
             token, self.is_open, self.in_header = self.header_tail[-1], True, True
         if token == self.im_start:
             self.in_header = True
         elif self.in_header and token == self.header_last and not self.decision_with_word:
             self.in_header = False
             events += self._finish_reply('next_reply')
+            self.late_read_help = None
             self.rid += 1
             self._mark_answered()
             self.replied = True
@@ -360,6 +381,7 @@ class BatchedSession(ReplyTiming):
                 self._tell('frame', tool['f'], time.time())
                 return self.talker_events()
             events = self._finish_reply('next_reply')
+            self.late_read_help = None
             self.rid += 1
             self._mark_answered()
             self.replied = True
@@ -376,7 +398,7 @@ class BatchedSession(ReplyTiming):
                 self.tool = {'call': [token], 'last': token, 'f': f, 'fires': False}
             else:
                 reply['ids'].append(token)
-                self._tell('token', self.rid, token, tool['hidden'])
+                self._tell('token', self.rid, token)
                 text = mimo_decode(self.model, reply['ids'])
                 if text and not text.endswith('�'):
                     events.append({'type': 'reply.text', 'frame': f, 'delta': text})
@@ -405,6 +427,7 @@ class BatchedSession(ReplyTiming):
             return self.talker_events()
         if token != self.tool_close:
             return self._reject_tool_call('token_limit')
+        self.late_read_help = None
         text = mimo_decode(self.model, tool['call'], keep_special=True)
         try:
             parsed = checked_session_call(text, self.layout, getattr(self, 'system_tools', False))
@@ -888,13 +911,13 @@ class Engine:
                         self._emit(s, [deferred_result(origin, s.f, 'agent_progress_superseded')])
                         continue
                     if inline:
-                        s.expire_read_help(time.monotonic())
-                        if s.pending_read_help is None or s.pending_read_help[0] != origin:
+                        if not s.accept_read_help(origin, time.monotonic()):
                             reason = 'new_user_turn' if s.spoken_turns.supersedes(origin) else 'no_pending_call'
                             self._emit(s, [deferred_result(origin, s.f, reason)])
                             continue
-                        s.pending_read_help = None
-                    elif item[2] == 'user':
+                    else:
+                        s.late_read_help = None
+                    if item[2] == 'user':
                         s.pending_read_help = None
                         if s.inserts and s.inserts[0][-1]:
                             old = s.inserts.popleft()
@@ -923,6 +946,7 @@ class Engine:
                     if origin is None:
                         self._emit(s, [{'type': 'input.read', 'role': item[2], 'frame': s.f}])
                 elif kind == 'update':
+                    s.late_read_help = None
                     _, _, tools, voice = item
                     if tools is not None and self.long is None:
                         # The prompt is rebuilt by long_session's switch; batched_server always sets engine.long.
@@ -1067,7 +1091,7 @@ class Engine:
         t = time.perf_counter()
         listening_rows = (self.native_listening.prepare(self.thinker, rows, kinds)
                           if self.native_listening is not None else [])
-        token, alt, margin, yprob, hidden = self.thinker.step(rows, n_rows)
+        token, alt, margin, yprob, _ = self.thinker.step(rows, n_rows)
         listening = (self.native_listening.step(self.thinker, listening_rows, n_rows)
                      if self.native_listening is not None else {})
         took = time.perf_counter() - t
@@ -1088,7 +1112,7 @@ class Engine:
                         self.thinker.replay_user_frames(r, s.tok_pad, frames)
                         replayed = len(frames)
                         s.replay = None
-                    events = s.frame_output(token[r], alt[r], margin[r], yprob[r], hidden[r].detach(), took,
+                    events = s.frame_output(token[r], alt[r], margin[r], yprob[r], took,
                                             listening=listening.get(r))
                     if replayed and s.trace:
                         s.trace[-1]['replayed'] = replayed

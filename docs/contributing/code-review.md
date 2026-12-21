@@ -60,8 +60,8 @@ approval.
 - [ ] Every callback a host calls catches its own failures; each `catch` reports, falls back
   or retries, or says in one line why it drops the error.
 - [ ] A path that starts voice also stops it: a failed start closes what it opened.
-- [ ] Rust changes pass `cargo fmt --check`, `cargo clippy -- -D warnings` and
-  `cargo test`, which CI does not run.
+- [ ] Rust changes pass `cargo fmt --check`, `cargo clippy -- -D warnings`, and
+  `cargo test` (CI runs `cargo test --locked` on Linux, but not `fmt` or `clippy`).
 
 ### Layering
 
@@ -75,6 +75,7 @@ Ask in this order:
 | Translating one host's events or UI | that host's adapter (`harness/hosts/*`) | Text shared by hosts is not copied again; the four copies of `VOICE_AGENT_GUIDANCE` change together ([which](../architecture/voice-interaction.md#what-each-prompt-is-for)) |
 | Recording sessions and exporting them | `harness/recording` | Its root loads only on demand (`/live start`, `/live export`); hosts load only its startup-safe subpaths |
 | Serving AmphionLive-1.0 | `model_serving/` | Changes to what a session is told change the contract on both sides |
+| A standalone research project or integration | `examples/<project>/` | Tests in `examples/<project>/tests/`, no example dependencies in the supported runtime |
 | Training data and benchmarks | EmiliaDuplex | Not in this repository |
 | Something for one business customer, model-facing behavior the training data lacks, a hosted feature loaded at host startup, or server addresses, credentials or account IDs | nowhere in main | Its own repository or deployment |
 
@@ -89,10 +90,10 @@ Two rules apply to every layer:
 ### Public surfaces and versions
 
 A versioned surface changed without a version bump is a block: the sidecar IPC, the
-Claude Code mod and host wire, the DSH pet API, the DSH voice remote, the voice-session
-driver, the AmphionLive-1.0 frames and delegation contract, the Pi confirmation events, and the
-Codex CLI MCP tools with their skill ([overview.md](../architecture/overview.md#public-surfaces)
-has each version and rule). Workspace packages are unpublished; tests, not versions, hold their
+Claude Code mod and host wire, the DSH pet API, the DSH voice remote, the AmphionLive-1.0
+frames and delegation contract, the Pi confirmation events, and the Codex CLI MCP tools
+with their skill ([overview.md](../architecture/overview.md#public-surfaces) has each
+version and rule). Workspace packages are unpublished; tests, not versions, hold their
 contracts.
 
 - [ ] A new config key or environment variable is in
@@ -128,8 +129,7 @@ contracts.
 ### Model-facing behavior
 
 - [ ] The voice model gets no behavior, tool or wording AmphionLive-1.0's training data lacks; the
-  session tools wired up are the trained ones, delegation and memory
-  ([decisions.md](../project/decisions.md)).
+  session tools wired up are the trained ones, delegation and memory.
 - [ ] Changes to what AmphionLive-1.0 hears start in the training data. Update the
   [server and harness contracts](../architecture/frontends.md#changing-the-trained-contract)
   together.
@@ -142,6 +142,10 @@ contracts.
 
 ### Docs and the feature matrix
 
+- [ ] A [research example](../research/README.md#standalone-research-examples) has a README
+  with reproduction steps and captions for visual demos. The
+  [root README](../../README.md#research-built-on-amphionlive) links to the example and
+  its paper, if available.
 - [ ] A feature added, removed or changed in any host updates
   [features.md](../user-guide/features.md) in the same pull request; a host that lacks it
   is marked "No" until ported.

@@ -121,13 +121,3 @@ def read_hf_heads(path, *, metadata_only: bool = False) -> dict:
                 module, name = key.split('.', 1)
                 heads.setdefault(module, {})[name] = archive.get_tensor(key)
         return heads
-
-
-def checkpoint_hidden_size(checkpoint, cfg) -> int:
-    if is_hf_checkpoint(checkpoint):
-        from safetensors import safe_open
-
-        path = Path(checkpoint) / 'audio_proj.safetensors'
-        with safe_open(str(path), framework='pt', device='cpu') as archive:
-            return archive.get_slice('fc2.weight').get_shape()[0]
-    return int(cfg.get('thinker_hidden_size', 4096))

@@ -1,8 +1,7 @@
 # Contributing to AmphionLive
 
-How to get a change into AmphionLive; the linked pages hold the details. For scope, read
-[vision.md](../docs/project/vision.md); for the code, [overview.md](../docs/architecture/overview.md);
-for research, [docs/research](../docs/research/README.md).
+For the code, start with [the architecture overview](../docs/architecture/overview.md).
+For research, see [docs/research](../docs/research/README.md).
 
 ## Set up a checkout
 
@@ -22,16 +21,16 @@ is in [development.md](../docs/contributing/development.md).
    [Conventional Commit](https://www.conventionalcommits.org/), `<type>(<scope>): <summary>`.
    Types: `feat`, `fix`, `perf`, `refactor`, `docs`, `test`, `ci`, `chore`, `style`.
    Optional scopes name the package, host or model part: `core`, `controller`, `recording`,
-   `audio-io`, `provider-realtime`, `provider-amphionlive1`, `pi`, `claude`, `codex`, `dsh`,
-   `web`, `model`, `serve`, `conversation`.
+   `audio-io`, `provider-codex`, `provider-realtime`, `provider-amphionlive1`, `pi`,
+   `claude`, `codex`, `dsh`, `web`, `desktop`, `model`, `serve`, `conversation`.
 4. **Note each user-visible change** in a local `CHANGELOG.md` (it is in `.gitignore`).
 5. **Open a pull request** against `main` with the template filled in. Merge commits are
    disabled; a squash merge makes the title the commit subject on `main` and the
    description its body, so title it as a Conventional Commit and delete the template's
    comments. A rebase merge keeps each commit.
 6. **Pass CI**: lint, build, tests, typecheck and the startup-import check on Node.js 22
-   and 24, the model's tests, and the docs check
-   ([what CI runs](../docs/contributing/testing.md#what-ci-runs)).
+   and 24, the model's tests, the docs check, Claude Code plugin validation/tests, and the
+   Rust sidecar tests ([what CI runs](../docs/contributing/testing.md#what-ci-runs)).
 7. **Get a review** ([code-review.md](../docs/contributing/code-review.md)): each comment is a
    block or a nit, and the change merges once no block is open.
 
@@ -65,6 +64,10 @@ python -m pytest model_serving/tests   # in the model's environment, or any Pyth
 
 - **Tests** for new logic, where [testing.md](../docs/contributing/testing.md#where-tests-go)
   says; a bug fix adds a test that fails without it.
+- **[Standalone research examples](../docs/research/README.md#standalone-research-examples)**
+  keep dependencies optional and tests in `examples/<project>/tests/`. Add a short entry
+  to the [root README](../README.md#research-built-on-amphionlive) linking to the example
+  and, if available, the paper.
 - **Both halves of the AmphionLive-1.0 contract** when it changes: `model_serving/config/` and
   `harness/provider/amphionlive1` in the same pull request.
 - **The touch points for a new host** in [hosts.md](../docs/architecture/hosts.md).
@@ -86,6 +89,7 @@ python -m pytest model_serving/tests   # in the model's environment, or any Pyth
 | Translating one host's events or UI | that host's adapter, `harness/hosts/*` |
 | Recording sessions and exporting them | `harness/recording` |
 | Serving AmphionLive-1.0: the engine, batching, long calls, server-side conversation handling | `model_serving/` |
+| A standalone research project or integration built on AmphionLive | `examples/<project>/` |
 | Training data and benchmarks | EmiliaDuplex, not this repository |
 | Code for one business customer, model behavior AmphionLive-1.0 was not trained on, hosted features loaded at startup, server addresses or credentials | nowhere in main |
 
@@ -103,4 +107,3 @@ modifies a host itself ([layering rules](../docs/contributing/code-review.md#lay
 | [docs-style.md](../docs/contributing/docs-style.md) | How docs are written and which docs a change updates |
 | [releasing.md](../docs/contributing/releasing.md) | The published packages, the package check, publishing |
 | [overview.md](../docs/architecture/overview.md) | The architecture, starting point for every layer |
-| [decisions.md](../docs/project/decisions.md) | Decisions already made, and why |

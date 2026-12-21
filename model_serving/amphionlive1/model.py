@@ -9,13 +9,11 @@ Parts (module names match the checkpoint's state dicts):
   window (``UserChannelFusion``).
 - ``control_head`` / ``control_embedding``: the yield head (slot 0 = stop talking) and the embedding the next slot
   reads after a yield.
-- Talker: dots.tts (``third_party/dots.tts``), speaking each reply patch by patch (160 ms), with ``bridge`` adding a
-  projection of the Thinker state that wrote each text token to that token's dots embedding.
+- Talker: dots.tts reads the reply text in 160 ms patches.
 
 Native checkpoints contain ``audio_proj.pt``, ``heads.pt`` and either ``lm.pt`` or ``lora.pt``. For LoRA,
 ``load_thinker_weights`` reads the rank, alpha and base from ``duplex_config.json`` and merges the adapters
-at load time. The optional pair ``bridge.pt`` and ``dots_core.pt`` supplies the trained Talker. See the
-serving guide for released checkpoints and the Talker fallback.
+at load time. The Talker loads separately from dots_path.
 """
 from __future__ import annotations
 
@@ -216,21 +214,8 @@ def checkpoint_open_user_norm(heads: dict) -> bool:
     return 'text_rms' in heads.get('fusion', {})
 
 
-class ThinkerTalkerBridge(nn.Module):
-    """``text_scale * W(LN(h))``: what the Thinker state ``h`` adds to a dots text-token embedding."""
-
-    def __init__(self, thinker_dim: int = 4096, talker_dim: int = 1536):
-        super().__init__()
-        self.norm = nn.LayerNorm(thinker_dim)
-        self.proj = nn.Linear(thinker_dim, talker_dim, bias=False)
-        self.text_scale = nn.Parameter(torch.tensor(0.0))
-
-    def condition(self, hidden: torch.Tensor) -> torch.Tensor:
-        return self.text_scale * self.proj(self.norm(hidden))
-
-
 class AmphionLiveDuplex(nn.Module):
-    """Thinker, fusion, yield head and (optionally) dots with its bridge, plus the MiMo token ids the loop needs."""
+    """Thinker, fusion, yield head and (optionally) dots, plus the MiMo token ids the loop needs."""
 
     def __init__(self, thinker: Thinker, dots, tokenizer, *, fusion_dim: int = 1024, fusion_window: int = 38,
                  yield_audio_config: Optional[dict] = None, yield_audio_banded: bool = False,
@@ -254,7 +239,6 @@ class AmphionLiveDuplex(nn.Module):
             self.audio_yield_head = CausalAudioYieldHead(hidden, audio_dim,
                                                         window_layer=_WindowLayer if yield_audio_banded else None,
                                                         **options)
-        self.bridge = None if dots is None else ThinkerTalkerBridge(hidden, int(dots.core.llm.config.hidden_size))
         self.mimo_tokenizer = tokenizer
         self.pad_id = int(tokenizer.pad_token_id)
         self.im_start = int(tokenizer.convert_tokens_to_ids('<|im_start|>'))
@@ -301,9 +285,7 @@ def grow_embeddings(llm, size: int) -> None:
 
 
 def load_dots(dots_path: str, device):
-    """dots.tts from its release, its vocabulary grown by ``<|audio_gen_yield|>`` (a checkpoint's ``dots_core.pt``
-    then replaces every weight; without one, e.g. a text-only talker, the yield row is ``grow_embeddings``'s mean
-    row: the yield step's output is thrown away, but the same weights load every time)."""
+    """Load the standalone Talker and extend its vocabulary for yield events."""
     dots_on_path()
     from dots_tts.models.dots_tts.model import DotsTtsModel
     if os.environ.get("AMPHIONLIVE_LOW_RAM") == "1":
@@ -444,24 +426,6 @@ def load_thinker_weights(thinker: 'Thinker', ckpt: Path, cfg: dict, device) -> N
               f'{base or cfg["mimo_path"]}', flush=True)
 
 
-def talker_bridge_enabled(cfg: dict) -> bool:
-    """``talker_bridge: false`` in the model config: the talker gets the reply text only, no Thinker states.
-    Required for a dots.tts that was not trained with the bridge (e.g. a post-trained release used as ``dots_path``)."""
-    return cfg.get('talker_bridge', True) is not False
-
-
-def talker_weights(ckpt: Path, talker_from: Optional[str] = None) -> Optional[Path]:
-    """Where the talker's ``bridge.pt`` and ``dots_core.pt`` come from: ``talker_from`` (another checkpoint's
-    talker), else the checkpoint. None when it has none (trained without speech): dots.tts as released, with the
-    bridge at its zero init, so the talker reads the reply text alone."""
-    for source in ([Path(talker_from)] if talker_from else []) + [Path(ckpt)]:
-        if (source / 'dots_core.pt').is_file() and (source / 'bridge.pt').is_file():
-            return source
-        if talker_from and source == Path(talker_from):
-            raise FileNotFoundError(f'talker_from {talker_from} has no bridge.pt and dots_core.pt')
-    return None
-
-
 def load_thinker_tokenizer(cfg: dict, checkpoint=None):
     from transformers import AutoTokenizer
 
@@ -524,16 +488,6 @@ def load_model(cfg: dict, checkpoint: str, device, *, with_dots: bool = True):
     if model.audio_yield_head is not None:
         model.audio_yield_head.load_state_dict(heads['audio_yield_head'])
         model.audio_yield_head.to(device)
-    if dots is not None:
-        source = talker_weights(ckpt, cfg.get('talker_from'))
-        if not talker_bridge_enabled(cfg):
-            model.bridge = None
-        if source is not None:
-            if model.bridge is not None:
-                model.bridge.load_state_dict(torch.load(source / 'bridge.pt', map_location='cpu'))
-            dots.core.load_state_dict(torch.load(source / 'dots_core.pt', map_location='cpu'))
-        if model.bridge is not None:
-            model.bridge.to(device)
     model.eval()
     from amphionlive1.live_encoder import build_silence_prime
     prime_frames = cfg.get('encoder_prime_frames', 76)

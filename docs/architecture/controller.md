@@ -40,7 +40,8 @@ notice.
 ### What loads when
 
 Besides its own files and Node built-ins, the module imports only
-`@amphionlive/core/host-support` and `@amphionlive/provider-realtime/config`. The `/live`
+`@amphionlive/core/host-support`, `@amphionlive/core/local-config`,
+`@amphionlive/core/locale`, and `@amphionlive/provider-realtime/config`. The `/live`
 tables (actions, `/live config` fields, `/live setup` rows) are pure data in
 `harness/controller/src/actions.ts`, so a host can complete before anything heavy loads.
 
@@ -49,7 +50,7 @@ tables (actions, `/live config` fields, `/live setup` rows) are pure data in
 | `@amphionlive/core`, `@amphionlive/recording/voice-log` | The first voice start |
 | `@amphionlive/provider-realtime` and `@amphionlive/provider-amphionlive1`, which registers the AmphionLive-1.0 frontends | The first voice start, or `/live status` or a `/live config` change with a frontend configured |
 | `@amphionlive/audio-io` | The first voice start or `/live devices`, unless the host injects `createAudioEngine` (Codex CLI does) |
-| `@amphionlive/provider-codex` | A voice start with no frontend configured: the ChatGPT voice login |
+| `@amphionlive/provider-codex` | A voice start with ChatGPT voice selected: the ChatGPT voice login |
 | The host's recorder | The start of a session recorded with `/live record on` (`HostShell.createRecorder`) |
 
 ## Actions
@@ -59,8 +60,8 @@ empty one means `toggle`. Only `config`, `mode` and `voice` match on their first
 take arguments, and `config` and `voice` keep their case. The host's own actions
 (`HostShell.actions`) match last, on the whole argument, so they take no arguments and
 cannot override a built-in. A switch verb with another argument is told it takes `on` or
-`off`; anything else gets `liveUsage`: the product actions, then the lab's, then the
-switches. Notices name actions with `liveCommand`: `$live ptt off` in Codex CLI.
+`off`; anything else gets `liveUsage` (listing `talk` when there is no talk key, `mute`,
+and `setup`). Notices name actions with `liveCommand`: `$live ptt off` in Codex CLI.
 
 | Action | Method | What it does |
 | --- | --- | --- |
@@ -68,18 +69,19 @@ switches. Notices name actions with `liveCommand`: `$live ptt off` in Codex CLI.
 | `start` | `start()` | Starts a session that stays connected until stopped; while one runs or starts, only keeps an on-demand session connected |
 | `stop` | `stop()` | Stops voice, releases the microphone, clears the UI, finishes a recording; says so when voice is already off |
 | `talk` | `tap()` | One push-to-talk press: hears one utterance, starts voice when it is off. With push-to-talk off it only says how to turn it on. Completion offers it only in hosts without a talk key, but every host accepts it |
-| `mute`, `unmute` | `setMuted()` | Mutes or unmutes the microphone of the running session; says so when voice is off |
+| `mute`, `unmute` | `toggleMuted()`, `setMuted(false)` | `mute` toggles mute on the running session; `unmute` unmutes it. Says so when voice is off |
 | `ptt`, `ptt on`, `ptt off` | `reportPushToTalk()`, `setPushToTalk()` | Push-to-talk for the running and later sessions; `on` needs an interactive session in a host with a talk key |
 | `draft`, `draft on`, `draft off` | `reportDraftMode()`, `setDraftMode()` | Draft mode for the running and later sessions; it has an effect only where the adapter implements `ui.showDraft` |
 | `text`, `text on`, `text off` | `reportTypedInput()`, `setTypedInput()` | Whether typed input goes to a frontend that reads it |
 | `notify`, `notify on`, `notify off` | `reportAgentVoice()`, `setAgentVoice()` | [Agent notices](#agent-notices) |
 | `remember`, `remember on`, `remember off` | `reportRemember()`, `setRemember()` | Keeps the switches in the user's config file ([below](#switches-and-how-remember-keeps-them)) |
-| `setup` | `setup()` | All switches in one list through `HostShell.setup`; each change applies at once, in order. The only action that sets "connect only when needed" |
+| `setup` | `setup()` | Switches (`setupRows()`) and action rows (`setupActions()`: `devices`, `voice`, `config`, `account`, `developer`) in one list through `HostShell.setup`; each switch change applies at once. The only action that sets "connect only when needed" |
 | `devices` | `selectDevices()` | Picks the microphone and speaker while voice is off, in an interactive session; flags PulseAudio monitor sources. Kept in memory until the host restarts |
 | `status` | `showStatus()` | Names the frontend without opening audio |
 | `config [field [value]]` | `configure()` | Shows or edits the `frontend` section of the config file; refused while voice is on |
 | `voice [name]` | `setVoice()` | A name restarts the session with that voice. With no name, AmphionLive-1.0 lists its five voices, the ChatGPT login offers a picker, and other frontends report the current voice. Kept in memory only |
-| `record`, `record on`, `record off` (internal) | `reportRecording()`, `setRecording()` | Records every session started after the change |
+| `login`, `login start`, `logout` | `login()`, `logout()` | Signs this computer in to (or out of) an AmphionLive server account (`login start` turns voice on once approved) |
+| `record`, `record on`, `record off` (internal) | `reportRecording()`, `setRecording()` | Records every session started after the change (in `/live setup` under Developer options) |
 | `mode [qa\|delegation]`, `qa`, `delegation` (internal) | `setDuplexMode()` | Reports delegation mode for AmphionLive-1.0. A Q&A request points to the browser and leaves the session running. |
 | `export` (internal) | `HostShell.actions.export` | The host's own export of a past session; each of the three hosts supplies one |
 
@@ -111,7 +113,7 @@ object, which `/live setup` lists and `HostShell.switchesChanged` receives.
 | Agent notices | `notify` | Off | `setAgentVoice()` | See [Agent notices](#agent-notices) |
 | Connect only when needed | `ondemand` | Off | `setConnectOnDemand()`, from `/live setup` only | Turns a running notices session into one that closes when quiet, or back |
 | Typed input to voice | `text` | On | `setTypedInput()` | Decides whether `receiveInput()` offers typed input to the session |
-| Recording (internal) | `record` | Off | `setRecording()` | Applies to sessions started after the change |
+| Recording (internal) | `record` (under Developer options) | Off | `setRecording()` | Applies to sessions started after the change |
 | Keep after restart | `remember` | Off | `setRemember()` | See below |
 
 `remember` keeps the switches in the user's own config file
@@ -233,8 +235,9 @@ host implements it is in [hosts.md](hosts.md).
 
 `diagnosticLog` (`harness/controller/src/diagnostics.ts`) appends timestamped lines to the
 file `AMPHIONLIVE_LOG` names. Whether it is set is decided once, when the module loads, and a
-failed write is ignored. `DETAILS_HINT` ends failure notices with "Details are in
-AMPHIONLIVE_LOG." or "Set AMPHIONLIVE_LOG to keep the details."
+failed write is ignored. `detailsHint()` (`harness/controller/src/messages.ts`) ends
+failure notices with "Details are in AMPHIONLIVE_LOG." or "Set AMPHIONLIVE_LOG to keep the
+details."
 
 The controller passes its log to core (`OrchestratorOptions.log`) and to the ChatGPT voice
 login, so transcribed turns, delegations, talk and draft changes, audio recovery and why
@@ -276,13 +279,12 @@ host keeps its logs is in
 A switch is state that `/live setup` lists and `remember` keeps, usually with an action
 verb (`ondemand` has none):
 
-1. In `actions.ts`, add the id to `SetupSwitch` and a row to `setupRows`. For a verb, also
-   add it to `SWITCH_VERBS` and its `x`, `x on` and `x off` entries to `liveActions()`,
-   then to the mod's `LIVE_ACTIONS` ([step 3](#add-a-live-action)).
+1. In `actions.ts`, add the id to `SetupSwitch` and a row to `setupRows` (or under
+   Developer options for internal switches). For a verb, add it to `SWITCH_VERBS`.
 2. In `controller.ts`, add the field with its default and to the `switches` getter; add set
    and report methods (the setter calls `persistSwitches`) and their `dispatch` branches;
    handle it in `applySetupSwitch`, `currentSwitches` and `restoreSwitches`; and name it
-   in `setRemember`'s notice and the `remember on` description in `liveActions()`.
+   in `setRemember`'s notice.
 3. Add the key to `AmphionLiveSwitches` and to the `switches` allow-list of `validateConfig`
    (`harness/provider/realtime/src/config.ts`), or saving the remembered switches fails
    with "Unknown configuration field".

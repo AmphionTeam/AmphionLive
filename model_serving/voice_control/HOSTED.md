@@ -39,11 +39,13 @@ agent ID. It ignores memory requests and never executes actions.
 
 ## Compatibility
 
-The adapter checks the exact 9B deployment prompt, tool definitions, language,
-sample rates and checkpoint identifier before accepting audio. The prompt must
-contain no added personal notes. A reported `memory_enabled: true` or an attached
-agent blocks the session. Both profiles keep the `delegate` and `memory` definitions
-in the model's context.
+The adapter verifies that the service uses the `9b_deployment` prompt profile (note that
+self-hosted 9B defaults to `--prompt-profile 9b_reproduction`, so pass
+`--prompt-profile 9b_deployment` when connecting this adapter to a self-hosted 9B server),
+along with the tool definitions, language, sample rates and checkpoint identifier before
+accepting audio. The prompt must contain no added personal notes. A reported
+`memory_enabled: true` or an attached agent blocks the session. Both current and legacy
+hosted deployments keep the `delegate` and `memory` definitions in the model's context.
 
 - With `memory_enabled: false`, the service must use the trained V5.1 schemas.
 - A legacy deployment can omit that flag with the V5.1 delegate override. A

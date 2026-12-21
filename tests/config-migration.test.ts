@@ -70,7 +70,7 @@ describe('AmphionLive configuration migration', () => {
 
   it('reads the older .env and gives precedence to the current file and shell', () => {
     write(join(legacy, '.env'), 'LIVECODE_REALTIME_API_KEY=older-file\nFOURHZ_TRIAL_WEB_SK=sample-key\n');
-    const key = () => resolveFrontendConfig({}, frontendEnvironment()).apiKey;
+    const key = () => resolveFrontendConfig({frontend: {provider: 'openai-realtime'}}, frontendEnvironment()).apiKey;
     expect(key()).toBe('older-file');
     expect(frontendEnvironment().FOURHZ_TRIAL_WEB_SK).toBe('sample-key');
     write(join(current, '.env'), 'AMPHIONLIVE_REALTIME_API_KEY=current-file\n');

@@ -25,10 +25,7 @@ that loads hooks modules.
 
 ## Start a voice session
 
-1. Have a ChatGPT voice login, unless a `frontend` section names another voice model
-   ([voice frontends](../../user-guide/voice-frontends.md)). AmphionLive reads the Codex CLI
-   login file, never the system keyring
-   ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
+1. [Connect AmphionLive-1.0](web.md#connect-a-model) (default when installed from source) or [choose another](../../user-guide/voice-frontends.md).
 2. Optional, while voice is off: `/live devices` picks the microphone and speaker.
 3. Run `/live`. The first `/live` of a session starts the host process, and the mod waits
    up to 20 s for it. The status line above the prompt shows `◌ AmphionLive connecting…`, then
@@ -45,7 +42,7 @@ process, unless notify and remember are both on or Claude calls `say`.
 
 ## Commands
 
-Three commands cover daily use, and **Tab** offers only them:
+Four commands cover daily use (`/live` and its three subcommands offered by **Tab**):
 
 | Command | What it does |
 | --- | --- |
@@ -66,12 +63,12 @@ closes the pane and opens its own dialog. **Done** or Escape closes it.
 | Typed input to voice | [Typed input](../../user-guide/switches.md#typed-input), text only |
 | Keep after restart | [Keep the switches](../../user-guide/switches.md#remember); with notify also on, the host starts with every session, so `say` is offered from the start |
 | Microphone and speaker › | [Pick the devices](../../user-guide/switches.md#devices), while voice is off |
-| Voice › | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
+| Voice › | [Pick the voice](../../user-guide/switches.md#voice) for the active voice model |
 | Voice model › | Show and edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)) |
 | AmphionLive account › | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account) |
 | Developer options › | [Record voice sessions](../../user-guide/switches.md#recording-internal); export one past voice session, or `all`, as JSON with Claude Code's transcript; check AmphionLive-1.0's delegation mode; show the voice frontend in use |
 
-Each of these also runs by name, for scripts and habits from earlier versions:
+Each of these also runs directly by name:
 `/live start`, `stop`, `toggle`, `unmute`, `status`, `devices`, `voice [name]`,
 `config [field [value]]`, `login`, `logout`, `export`, `mode [qa|delegation]`, `qa`,
 `delegation`, and each switch (`ptt`, `draft`, `text`, `notify`, `remember`, `record`)
@@ -96,7 +93,7 @@ AmphionLive gives Claude one tool:
 | `◌ stopping…`, `◌ choosing devices` | Voice is stopping; `/live devices` is open |
 | `○ ended`, `✕ unavailable` | The session ended or could not start; the reason follows and also appears as a notice |
 
-Then, when they apply: `/live mute to mute` (microphone open), `mic muted · /live unmute to
+Then, when they apply: `/live mute to mute` (microphone open), `mic muted · /live mute to
 unmute`, `/live talk to talk` (push-to-talk, not talking),
 `talking`, `draft in the prompt · Enter to send`, `Claude working`, a short reason, and up
 to 80 characters of speech in progress after `›` for you or `✦` for the voice. An ended or

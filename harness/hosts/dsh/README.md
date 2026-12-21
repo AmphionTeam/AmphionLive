@@ -17,8 +17,8 @@ Packages and installed into a DSH profile under the name `amphionlive-dsh`.
 
 | Part | Entry | What it does |
 | --- | --- | --- |
-| Host plugin | `.` (`dist/index.js`) | The Cordis plugin `amphionlive-dsh`: `/live`, the log-only `/live-note` and `/live-export-log`, and the `livecodeVoice` Remote for input, state and history. Core's session code, the frontend registry and the lab's frontends load on the first voice start; the sidecar starts with each voice session and for `/live devices` |
-| Client module | `./client` (`lib/client.js`) | Plain-text routing from the composer, the microphone button, the push-to-talk key, AmphionLive rows in the Trajectory tab, and empty renderers that keep AmphionLive's command rows out of the conversation |
+| Host plugin | `.` (`dist/index.js`) | The Cordis plugin `amphionlive-dsh`: `/live`, the log-only `/live-note` and `/live-export-log`, and the `livecodeVoice` Remote for input, state, history, and voice-model settings/account RPCs (`getConfig`, `saveConfig`, `startLogin`, `logout`, `probeServer`). Core's session code, the frontend registry and the lab's frontends load on the first voice start; the sidecar starts with each voice session and for `/live devices` |
+| Client module | `./client` (`lib/client.js`) | Plain-text routing from the composer, the microphone button, the push-to-talk key, the **Settings → AmphionLive** panel, AmphionLive rows in the Trajectory tab, and empty renderers that keep AmphionLive's command rows out of the conversation |
 | Desktop helper | `desktop/` | An Electron app with the pet, its speech bubble and the voice window. It only presents state; the host owns the microphone, the frontend and the tasks |
 | Pet API | `./pet-api`, `./pet-adapter-example`, `./dsh-pet-link` | The experimental public API for third-party pets |
 | Pet assets | `assets/pet/` | The pet's videos and their upstream license, `LICENSE.dsh-pet` |

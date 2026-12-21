@@ -151,14 +151,12 @@ at once.
 Codex CLI, until the session ends). The config file keeps its own `voice`, which
 `/live config voice` changes ([voice-frontends.md](voice-frontends.md)).
 
-- **ChatGPT voice login** (no `frontend` configured): a bare `/live voice` lists the nine
+- **ChatGPT voice login** (`frontend.provider: codex`): a bare `/live voice` lists the nine
   `gpt-live-1-codex` voices (arbor, breeze, cove, ember, juniper, maple, sol, spruce,
   vale; cove by default), and `/live voice <name>` picks one; either starts a new voice
-  session with it, ending the running one or turning voice on. `/live config voice` is
-  for a configured frontend: on the login it writes a `frontend` section, which switches
-  to the default configured frontend. DSH's `/live voice` offers the nine voices whatever
-  the frontend, but only the ChatGPT voice login speaks with the pick
-  ([dsh.md](../get-started/hosts/dsh.md#devices-and-voice)).
+  session with it, ending the running one or turning voice on. In DSH, `/live voice` lists the voices for the
+  active frontend and saves `frontend.voice` to `config.json` when a custom frontend is
+  configured ([dsh.md](../get-started/hosts/dsh.md#devices-and-voice)).
 - **Configured frontend:** `/live voice <name>` starts a new voice session with that
   voice, ending the running one or turning voice on. A bare `/live voice` lists AmphionLive-1.0's
   voices (serena, vivian, sohee, ono_anna, ryan), or shows the current voice of other
@@ -176,17 +174,17 @@ the microphone is open and the way to unmute while it is muted.
 
 ## Recording (internal)
 
-`/live record on` records every voice session started after it as a dataset for training
+`/live record on` enables recording for subsequent WebRTC sessions as a dataset for training
 voice models, until `/live record off`; `off` still finishes recording the current
 session. When a recorded session stops, AmphionLive writes and reports the dataset
 (`sessions.jsonl` and two FLAC files per segment of up to 120 s), then reports the session
 export (`<recording-id>.json`) in a second message.
 
-On real devices only a WebRTC frontend records audio: the ChatGPT voice login, or
-`openai-realtime` with `"transport": "webrtc"`. With AmphionLive-1.0 or any
-`"transport": "websocket"` setup, nothing is recorded: DSH says "This voice session is not
-recorded" when the session starts and its voice window's record button reads "Not recorded";
-the other hosts end the session with "Nothing was recorded."
+On real devices, WebRTC frontends can record audio, including the ChatGPT voice login
+and `openai-realtime` with `"transport": "webrtc"`. With AmphionLive-1.0 or any
+`"transport": "websocket"` setup, DSH, Pi, Claude Code and Codex CLI tell you at the start
+that the session will be unrecorded. The DSH window shows "Not recorded". The switch
+stays on for the next WebRTC session
 ([datasets.md](../recording/datasets.md#what-can-be-recorded)). Recordings go to
 `AMPHIONLIVE_RECORD_DIR`, by default under the host's data directory (each host page's "Where
 files go"). `/live export` (internal) writes a past session to JSON
@@ -202,9 +200,9 @@ files go"). `/live export` (internal) writes a past session to JSON
 | Agent notices | `livecode_say` tool | `say` tool | `say` tool; each tool used by typed work is also spoken as `Using tool: <name>` | No |
 | Connect only when needed | Yes, with a standby status line | Yes, with a standby status line above the prompt | Yes, without a status display | No |
 | Typed input | Text and images from the editor | Text from the prompt | Only text and images you ask AmphionLive to pass on | Plain text from the composer |
-| Remember | Yes | Yes | Yes | No: push-to-talk and recording reset when DSH or the plugin restarts |
+| Remember | Yes | Yes | Yes | Yes: push-to-talk, typed input, recording and pet or plain mode |
 | `/live setup` | A list | A list in a pane | A form without draft mode; needs MCP elicitation | No |
 | Devices | `/live devices` | `/live devices`, in a pane | With MCP elicitation; otherwise the system defaults | `/live devices` or the voice window, while voice is off |
-| Voice | Configured frontend only | Configured frontend only | Configured frontend only | The nine `gpt-live-1-codex` voices, whatever the frontend |
+| Voice | Active model’s voices | Active model’s voices | Active model’s voices | Active frontend's voices (`frontend.voice` saved for configured frontends) |
 | Mute | `/live mute`, **Ctrl+Shift+M** | `/live mute` | Ask for `mute` | `/live mute`, **Ctrl+Shift+M**, the pet's menu |
 | Recording (internal) | Yes | Yes | Yes | Yes, also from the voice window |

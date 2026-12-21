@@ -224,7 +224,7 @@ class BatchedTurn:
         dx.dots_on_path()
         from dots_tts.models.dots_tts.model import _GenerateState
         from amphionlive1.stream_vocoder import StreamingVocoder
-        self.model, self.dots, self.llm = model, model.dots, llm
+        self.dots, self.llm = model.dots, llm
         self.initial_silence = getattr(model, 'talker_initial_silence', ())
         tok = self.dots.tokenizer
         self.prefix = [] if llm.prefix_length else streaming_prefix_ids(tok)
@@ -251,31 +251,22 @@ class BatchedTurn:
         self.dit_row = self.enc_row = None
         self.dit_off, self.enc_off = dit is None, enc is None
 
-    def _embed(self, ids, hidden_rows):
+    def _embed(self, ids):
         if not self.started:
-            ids, hidden_rows = self.prefix + ids, [None] * len(self.prefix) + hidden_rows
+            ids = self.prefix + ids
             self.started = True
         llm = self.dots.core.llm
         dev = llm.get_input_embeddings().weight.device
         emb = llm.get_input_embeddings()(torch.tensor([ids], device=dev))
-        rows = [r for r in hidden_rows if r is not None]
-        if rows and self.model.bridge is not None:
-            mask = torch.tensor([[r is not None for r in hidden_rows]], device=dev)
-            ctx = torch.zeros(1, len(ids), rows[0].shape[-1], device=dev, dtype=rows[0].dtype)
-            for i, r in enumerate(hidden_rows):
-                if r is not None:
-                    ctx[0, i] = r
-            emb = emb + (self.model.bridge.condition(ctx.to(self.model.bridge.proj.weight.dtype))
-                         * mask[..., None]).to(emb.dtype)
         return emb
 
     # Phase 1: the text slot (``DotsTurn.step`` up to its patch).
-    def text_request(self, token, hidden_row, text_finished):
+    def text_request(self, token, text_finished):
         if token is not None:
-            return 'push', self._embed([token], [hidden_row])
+            return 'push', self._embed([token])
         if text_finished and not self.tce_pushed:
             self.tce_pushed = True
-            return 'push', self._embed([self.tce], [None])
+            return 'push', self._embed([self.tce])
         if self.tce_pushed:
             return 'repeat', None
         return 'stall', None
@@ -352,7 +343,7 @@ class BatchedTurn:
 
     def push_yield(self) -> float:
         """Text step ``<|audio_gen_yield|>`` (alone: rare); returns the EOS probability on the stop patch."""
-        x = self._embed([self.yield_id], [None])
+        x = self._embed([self.yield_id])
         self.state.llm_hiddens = (self.llm.prefill(self.row, x) if x.shape[1] > 1
                                   else self.llm.step([self.row], x))
         prob = self.eos_prob()
@@ -450,10 +441,10 @@ class BatchedDotsStep:
 
     @torch.no_grad()
     def run(self, items: list) -> list:
-        """``items``: (turn, token, hidden_row, text_finished). Returns (status, audio or None) per item:
+        """``items``: (turn, token, text_finished). Returns (status, audio or None) per item:
         status 'patch', 'eos' or 'stall' as ``DotsTurn.step``."""
         result = [('stall', None)] * len(items)
-        reqs = [t.text_request(tok, h, fin) for t, tok, h, fin in items]
+        reqs = [t.text_request(tok, fin) for t, tok, fin in items]
         live = [i for i, (kind, _) in enumerate(reqs) if kind != 'stall']
         if not live:
             return result

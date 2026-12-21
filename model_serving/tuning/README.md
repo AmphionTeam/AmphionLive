@@ -15,7 +15,7 @@ The model decides two things every 80 ms frame, and the server turns each score 
 | Start a reply | the margin of the "stay silent" (pad) logit over the best word | a bias subtracted from the pad logit, only within a window of frames after the user's speech last ended | `--start-pad-bias`, `--bias-window FROM TO` |
 | Stop talking (yield) on a barge-in | the yield head's probability p per frame | fire when 1 − Π(1 − p) over the last W frames reaches a threshold | `--yield-threshold`, `--yield-window` |
 | | | ...and only once the user has spoken for N blocks of 80 ms (one quiet block tolerated) | `--min-user-speech-frames` |
-| | which state the head reads on frames where the model writes text: the Thinker's (`real`), V4.1's learned null state (`null`), or the larger (`either`) | | `--yield-readout` |
+| | | which state the head reads on frames where the model writes text: the Thinker's (`real`), V4.1's learned null state (`null`), or the larger (`either`) | `--yield-readout` |
 
 The [live server](../amphionlive1/speech.py) detects speech with Silero VAD and an energy floor.
 The offline trace runner uses microphone energy alone when no detector is attached.
@@ -102,8 +102,8 @@ $PY diag_misses.py --work $WORK --tag cN --threshold 0.03
 Then:
 - **A new family.** The checkpoint differs in a way the server can see (like V4.1's null-state yield head):
   - add a preset to `DECODE_PRESETS`, and its detection to `checkpoint_preset`;
-  - add a test in `tests/test_decode_presets.py`;
-  - add the numbers to `README.md` (Settings).
+  - add a test in `../tests/test_decode_presets.py`;
+  - update `../README.md#settings`.
 - **The same family with a different optimum** (the later V4.1 checkpoints, below):
   - if the difference is within noise, keep the preset;
   - otherwise, add a preset for it and pass `--decode-preset` explicitly.
@@ -173,8 +173,8 @@ checkpoint, and the yield head has a learned null state that training reads on d
    - Starting the window at frame 10 (0.8 s) instead of 6 keeps the bias out of short mid-sentence pauses: at −1.5,
      early starts are 4.1% vs 4.4%.
    - Chosen: **−1.5, frames 10–38**, the most real-world answers within 1 point of extra early starts.
-3. **Readout.** The null state (`either`) adds stops in silence and on distractors and catches about as many
-   barge-ins as `real`, so `auto` reads `real` (commit d034111).
+3. **Readout (original V4.1 decision).** At the time of V4.1 tuning, `either` added stops in silence and on distractors while catching about as many
+   barge-ins as `real`, so `auto` originally selected `real` (superseded by `null` for null-state yield heads; see [What is tuned](#what-is-tuned)).
 4. **Yields, first pass (wrong).** Threshold 0.10, window 3, gate 3 was chosen and reported as 76% of barge-ins
    caught, 0.07 false stops per minute.
    - The scorer counted one barge-in twice whenever a labelled interrupt onset and the user turn's start were the
@@ -203,8 +203,7 @@ checkpoint, and the yield head has a learned null state that training reads on d
      `real` 0.02, window 2, gate 3; on checkpoint-6000 alone it picks the preset, 0.03 window 3 gate 3.
      - The difference is 1–2 barge-ins per ~100: 6000 goes 95.5% → 96.6%, 10000 goes 92.1% → 93.1%.
      - On 10000 it costs one more false stop per hour of speech.
-     - The preset stayed at 0.03, which FDB and EmiliaDuplexBench had run with. Revisit if a later checkpoint's
-       scores drift lower again.
+     - The original V4.1 preset kept 0.03 for FDB and EmiliaDuplexBench (later updated to `0.005` in [`decode_presets.py`](../amphionlive1/decode_presets.py) for the AmphionLive-1.0 release checkpoints).
 6. **Benchmarks** (run after choosing): FDB v1 and v1.5 at threshold 0.10, then EmiliaDuplexBench and FDB again at
    0.03. Results are in `EmiliaDuplexBench/experiments/duplex-v41-6000-20261116/results/`.
    - FDB v1.5 at 0.10: the stop latency was 1.16 s against 0.74–0.87 s for V3 and V5.
@@ -265,9 +264,7 @@ At matched thresholds, checkpoint-10000's yield probabilities run lower than che
 - at 0.03 it stops 92% of barge-ins;
 - at 0.10 it stops 79%.
 
-Its real-world turn-taking needs a slightly stronger bias for the same answers (−1.5: 83% vs 87%). The `v4.1`
-preset still suits it: 92% at 0.03 with 0.02 false stops a minute. A run that drifts further would warrant its own
-preset.
+Its real-world turn-taking needs a slightly stronger bias for the same answers (−1.5: 83% vs 87%). At V4.1's historical `0.03` threshold it caught 92% of barge-ins with 0.02 false stops a minute (the current `v4.1` preset uses `0.005`). A run that drifts further would warrant its own preset.
 
 ## Files
 

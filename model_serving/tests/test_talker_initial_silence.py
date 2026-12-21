@@ -137,7 +137,7 @@ class PlaybackTurn:
     def push_yield(self):
         self.done = True
 
-    def step(self, token, hidden, finished):
+    def step(self, token, finished):
         if token is None and not finished:
             return 'stall'
         self.tce_pushed = finished
@@ -158,7 +158,7 @@ def playback_worker(count, text='A B C ', deferred=False):
     worker.handle(('next_patch', 7, 1))
     ends = [i + 1 for i, c in enumerate(text) if c.isalpha()]
     worker.reply.update(dots=(list(range(len(ends))), ends, text, None, True),
-                        text=text, mimo_ends=ends, hidden=ends)
+                        text=text)
     return worker, turn
 
 

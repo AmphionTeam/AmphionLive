@@ -117,7 +117,7 @@ element('record').onclick = () => window.amphionlivePet.command(currentView.reco
 
 // ── Inline voice model switcher & configuration sheet ─────────────────────
 const PRESET_IDS = ['amphionlive', 'codex', 'amphionlive-local', 'openai', 'qwen', 'azure'];
-const HOSTED_WS = 'wss://live.amphiondev.com/v1/realtime';
+const HOSTED_WS = 'wss://live.fourhz.ai/api/preview/voice';
 const LOCAL_WS = 'ws://127.0.0.1:8765';
 const QWEN_WS = 'wss://dashscope.aliyuncs.com/api-ws/v1/realtime';
 let configSnapshot = null;
@@ -126,8 +126,8 @@ let modelBusy = false;
 
 function draftFromConfig(cfg) {
   return {
-    preset: cfg.preset ?? 'codex',
-    provider: cfg.provider ?? 'codex',
+    preset: cfg.preset ?? 'amphionlive-local',
+    provider: cfg.provider ?? 'amphionlive-1',
     websocketUrl: cfg.websocketUrl ?? '',
     baseUrl: cfg.baseUrl ?? '',
     model: cfg.model ?? '',

@@ -41,7 +41,7 @@ def render_line(dots, prompt_audio, line: str, number: int, precision: str):
 @torch.no_grad()
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--dots-path', required=True, help='path to dots.tts-soar')
+    parser.add_argument('--dots-path', required=True, help='path to AmphionLive-1.0-Talker')
     parser.add_argument('--voices-dir', type=Path, default=ROOT / 'voices')
     parser.add_argument('--output-dir', type=Path, default=GREETING_DIR)
     parser.add_argument('--language', choices=('en', 'zh'), default='en')

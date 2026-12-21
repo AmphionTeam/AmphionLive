@@ -814,7 +814,7 @@ class LiveDuplexSession(ReplyTiming):
             else:
                 reply['speech_pending'] = False
                 reply['ids'].append(token)
-                self._tell('token', reply['rid'], token, h.detach())
+                self._tell('token', reply['rid'], token)
                 text = mimo_decode(model, reply['ids'])
                 if len(text) > reply['sent_chars'] and not text.endswith('\ufffd'):
                     events.append({'type': 'reply.text', 'frame': f, 'delta': text[reply['sent_chars']:]})
@@ -858,7 +858,7 @@ class LiveDuplexSession(ReplyTiming):
                 elif not tool:
                     reply['speech_pending'] = False
                     reply['ids'].append(first)
-                    self._tell('token', self.rid, first, h.detach())
+                    self._tell('token', self.rid, first)
                 token = first
         if token == self.im_start:
             self.in_header = True

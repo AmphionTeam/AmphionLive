@@ -4,9 +4,6 @@ Say **“Open GitHub”** to the blue orb. Review the website and choose **Allow
 Desktop opens the site in Chrome. You can keep talking while it works and read
 replies above the orb.
 
-Start with [offline practice](#practice-offline) to try the interface, or
-[connect a voice model](#start-a-voice-session) to control your Mac.
-
 Keep **Manual approval** on while you learn what the model hears.
 
 > [!WARNING]
@@ -61,27 +58,11 @@ git submodule update --init --depth 1 -- harness/hosts/desktop/ThirdParty/OpenSk
 make -C harness/hosts/desktop run
 ```
 
-The blue orb opens near the bottom right. Choose **EN** or **中文** for the
-interface and voice prompt.
-
-### Practice offline
-
-Click **Web controls** on the orb. Desktop starts the local
-[AmphionLive Web portal](web.md) on demand and opens it in your default
-browser. The link goes to **Settings → Audio front end → Local setup →
-AmphionLive Desktop**. Keep the private setup link on this Mac. Quitting
-Desktop stops the portal it launched.
-
-Choose **Practice offline in Web browsing**. In the 4Hz preview, try
-**Open pricing**, **Scroll down**, **Scroll up**, **Go back** and **Go forward**. These
-buttons exercise the preview without a voice model, microphone, screenshot
-or control of your other windows. Return to the orb for live control.
-
-<p align="center"><img src="../../assets/desktop/practice-controls.png" width="490" alt="Offline Web browsing practice with controls for pricing, scrolling and going back"></p>
+The blue orb opens near the bottom right. Choose **EN** for the English interface and voice prompt.
 
 ### Set up app control
 
-Choose **控制权限** or **App control** in the orb. This sends the standard macOS
+Choose **App control** in the orb. This sends the standard macOS
 request and shows a floating guide. On macOS 27.3, **Open Settings** goes to
 **Privacy & Security → System & App Protection Override**. Click **+** and select
 **AmphionLive** under **Recently Requested**. If it is missing, click **Choose App…**
@@ -217,8 +198,8 @@ the full tool set.
 
 ## Commands
 
-The default provider uses the pinned [OpenSkydive driver (now Moss-glide)](https://github.com/obangw/Moss-glide/tree/2de93922ace80a3ff21c7ed04f5dfb50992c023f)
-driver and native macOS controls. It targets the running browser, preserving
+The default provider uses the pinned [Moss-glide (formerly OpenSkydive) driver](https://github.com/obangw/Moss-glide/tree/2de93922ace80a3ff21c7ed04f5dfb50992c023f)
+and native macOS controls. It targets the running browser, preserving
 its active profile. A direct command needs no screenshot. The model chooses a
 tool. Desktop checks its arguments and the current target before running it.
 
@@ -406,7 +387,7 @@ Simple actions like scrolling can finish before you have time to press Stop.
 
 ## Verified on
 
-Offline practice and local tests ran on Apple Silicon with macOS 27.3 and Swift 6.4.
+Local tests ran on Apple Silicon with macOS 27.3 and Swift 6.4.
 The offline suites simulate desktop actions, vision and Freefall. They do not
 verify real actions or operating system permissions on your Mac. For the test commands and synthetic speech probe,
 see [VoiceControl checks](../../../model_serving/voice_control/README.md#checks).

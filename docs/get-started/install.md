@@ -1,6 +1,6 @@
 # Install the published packages
 
-Install AmphionLive 1.0.0 into Pi, Claude Code, Codex CLI or DSH. Install the host
+Install AmphionLive 1.0.2 into Pi, Claude Code, Codex CLI or DSH. Install the host
 separately. All four plugins and three audio sidecars are public on GitHub Packages.
 
 GitHub's [npm registry](https://docs.github.com/en/packages/learn-github-packages/about-permissions-for-github-packages)
@@ -9,9 +9,8 @@ once, or [build from source](from-source.md) without a registry token. See
 [troubleshooting](troubleshooting.md) for install errors and [mirrors](mirrors.md)
 for slow downloads.
 
-Version 1.0.0 uses `~/.config/amphionlive/` and `AMPHIONLIVE_` environment variables.
-Existing installations can keep their previous settings. See the
-[configuration lookup order](../reference/configuration.md#config-files-and-lookup-order).
+Settings live under `~/.config/amphionlive/` and use `AMPHIONLIVE_` environment variables
+(see the [configuration lookup order](../reference/configuration.md#config-files-and-lookup-order)).
 
 | Host | Package | How it loads |
 | --- | --- | --- |
@@ -19,13 +18,6 @@ Existing installations can keep their previous settings. See the
 | [Claude Code](hosts/claude-code.md) | `@amphionteam/amphionlive-claude` | `claude --plugin-dir` |
 | [Codex CLI](hosts/codex-cli.md) | `@amphionteam/amphionlive-codex` | `amphionlive-codex install` (Codex CLI's plugin commands) |
 | [DSH](hosts/dsh.md) (DeepSeek Harness desktop 0.2.0-rc.2 or newer) | `@amphionteam/amphionlive-dsh` | a dependency in the DSH profile |
-
-## What 0.1.0 does not have
-
-If you still use 0.1.0, [update the plugin](#update-and-uninstall) before using
-Codex CLI, draft mode or saved memories. The old release can reject `draft`
-or `switches.draft` in your config and needs a manual Electron download for DSH.
-The four plugins and three platform packages share one version starting with 0.2.2.
 
 ## 1. Let npm read the scope
 
@@ -65,30 +57,13 @@ If `pactl info` (from `pulseaudio-utils`) fails, see
 
 ### Configure your coding agent
 
-Your voice model handles the conversation. When you ask it to do work in your project,
-your coding agent runs the task with its selected model. If the agent already answers a typed
-question, reuse that setup. Otherwise follow the steps for your host.
-
-| Host | Where to configure the backend model and account |
-| --- | --- |
-| Claude Code | Start `claude` and sign in with a Claude plan that includes Claude Code, or configure `ANTHROPIC_API_KEY` for API billing. Use `/model` to pick a model. [Claude Code authentication](https://code.claude.com/docs/en/authentication) |
-| Codex CLI | Run `codex login` for a ChatGPT plan with Codex access. For API billing, pass your OpenAI key to `codex login --with-api-key` on standard input. Check with `codex login status` and choose a model with `/model` inside Codex. [Codex authentication](https://developers.openai.com/codex/auth/) |
-| Pi | In Pi, use `/login` to sign in with a supported subscription or enter your provider's API key, then choose that provider's model with `/model`. [Pi quick start](https://docs.pi.dev/latest/quickstart) |
-| DSH | Open **Settings → Models** in DSH. For DeepSeek, save your DeepSeek API key and select a model in the conversation. If another provider is already configured, you can select its model there. [DSH model settings](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/user/guide/providers.md) |
-
-Delegated tasks count toward the plan or API account configured in the host. For example,
-with a self-hosted AmphionLive voice model and Claude Code signed in through your subscription,
-speech runs on your hardware and coding tasks use your Claude plan. Browser-only voice Q&A
-needs just the voice model.
+[Connect your coding agent](coding-agents.md) for project tasks. Skip this for browser voice calls.
 
 ## 3. Sign in for voice
 
-The default voice frontend is the ChatGPT voice login: the voice model `gpt-live-1-codex`,
-signed in with the ChatGPT account you use for Codex, whose usage voice sessions count
-toward. The coding agent keeps its host's model. To use another voice model, such as one
-reached with an OpenAI Realtime API key, [configure a frontend](../user-guide/voice-frontends.md)
-and skip this step. If Codex CLI already uses an API key for coding, choosing a self-hosted
-AmphionLive or API-key voice frontend lets you keep that Codex login.
+The published 1.0.2 plugins use ChatGPT voice when no frontend is configured. To use AmphionLive-1.0, [set the server address](../user-guide/voice-frontends.md#amphionlive-10) or [connect FourHz](fourhz.md). [Source installs](from-source.md) default to AmphionLive-1.0.
+
+Only follow the sign-in steps below for **ChatGPT voice login**.
 
 ### Sign in from Pi
 
@@ -126,11 +101,11 @@ variables. A browser sign-in that cannot reach its local callback port is under
 From a checkout of this repository, the browser client's Local setup page can do this step
 for Pi, Claude Code and DSH with one click (Codex CLI from the checkout), check for
 updates, and set the voice model for all hosts at once: run `node harness/hosts/web/serve.mjs`
-([Local setup](hosts/web.md#set-up-every-host-with-local-setup)).
+([Local setup](hosts/web.md#run-it)).
 
 Follow only your host's part. Then, in Pi or a Claude Code session with AmphionLive
 loaded, `/live status` (Codex CLI: `$live status`) prints
-`AmphionLive · Codex voice (gpt-live-1-codex) · ChatGPT login · no frontend configured`
+the active voice model and connection details
 without opening the microphone.
 
 ### Pi
@@ -164,7 +139,7 @@ The package holds the Codex CLI plugin and its three commands. `amphionlive-code
 registers the package folder as the `amphionlive` marketplace with `codex plugin marketplace add`,
 then runs `codex plugin add amphionlive-codex@amphionlive`; Codex CLI copies the plugin into its
 own cache, under `$CODEX_HOME/plugins/cache/amphionlive/`. It needs a Codex CLI with
-`codex plugin` and lifecycle hooks (CI runs 0.166.0).
+`codex plugin` and lifecycle hooks.
 
 ```bash
 npm install -g @amphionteam/amphionlive-codex
@@ -207,17 +182,16 @@ an app built on DSH sets it). Keep every existing dependency, bundle and setting
 
 Both are needed: the dependency installs the package under the name `amphionlive-dsh`, and the
 bundle entry loads that name. Then run `pnpm --dir "$HOME/.dsh/profiles/desktop" install`.
-Either way, do not edit `cordis.yml`, `cordis.patch.yml` or the DSH app itself. Check (pnpm
-lists the package under its own name, not the alias):
+Either way, do not edit `cordis.yml`, `cordis.patch.yml` or the DSH app itself. Check:
 
 ```bash
 PROFILE="$HOME/.dsh/profiles/desktop"   # or your profile's folder
-pnpm --dir "$PROFILE" list amphionlive-dsh --depth 0   # check the version installed under the alias
+pnpm --dir "$PROFILE" list amphionlive-dsh --depth 0   # shows npm:@amphionteam/amphionlive-dsh@<version>
 ```
 
-The desktop pet runs on Electron. From 0.2.2, the pet's first start downloads Electron's
-runtime, for up to 10 minutes; 0.1.0 never downloads it. To fetch it ahead, or on 0.1.0,
-run Electron's own installer, resolved through the installed package:
+The desktop pet runs on Electron. The pet's first start downloads Electron's runtime
+(up to 10 minutes). To fetch it ahead, run Electron's installer resolved through the
+installed package:
 
 ```bash
 ELECTRON_INSTALLER=$(node -p 'const {createRequire} = require("node:module"); createRequire(createRequire(process.argv[1] + "/").resolve("amphionlive-dsh/package.json")).resolve("electron/install.js")' "$PROFILE")
@@ -265,10 +239,6 @@ does the work on screen. The [DSH pet menu and voice window](hosts/dsh.md) follo
 AmphionLive interface language (English or Chinese).
 
 ## Update and uninstall
-
-If you installed a release before 0.2.2, remove its old plugin registration in
-your host before installing the AmphionLive package in step 4. For Codex CLI,
-review the new plugin’s hooks when prompted.
 
 | Host | Update, then restart | Uninstall |
 | --- | --- | --- |

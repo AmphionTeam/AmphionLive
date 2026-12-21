@@ -1,14 +1,10 @@
 """What the talker reads: the Thinker's reply text with numbers written as words.
 
-dots reads digit strings poorly when it cannot see past them: on the original dots.tts-soar, 30 number sentences
-misread about 4 numbers with the full text, about 8 when streamed one token per patch (the duplex talker), and
-none with the numbers in words (tmp/tts_numbers, 2026-10-21); live replies starting with a number ("There are
-195 countries") came out garbled. The Thinker keeps writing digits (tool calls, screen text); only the talker's
-text changes.
+Only the spoken text changes. The Thinker keeps digits in tool calls and screen text.
 
 ``spoken(text)`` returns the spoken text and, for every spoken character, the end offset in ``text`` of what it
 was read from. A number's words all map to the end of the number, so the talker can only receive them once the
-Thinker has written the whole number (``duplex.bridge_frames`` pairs each talker token with that frame).
+Thinker has written the whole number.
 ``stable_length(text)`` is the prefix of streaming text that can be read now: a trailing number that may still
 grow ("1,9") is held back. Pure Python, English and Chinese; anything it does not recognise is left as written.
 """
@@ -217,7 +213,7 @@ def spoken(text: str) -> tuple[str, list[int]]:
         if negative_temperature:
             start -= 1
         # Only the gap between two accepted numbers is arithmetic. Keep the source offset
-        # of the sign for each generated character so the bridge uses its Thinker frame.
+        # of the sign for each generated character.
         sign = text[pos:start].strip(' \t') if pos and not zh else ''
         for i in range(pos, start):
             if text[i] == sign and sign in _EN_OPERATORS:

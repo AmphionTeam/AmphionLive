@@ -20,23 +20,13 @@ actions in DSH.
 DSH's own command installs AmphionLive as DSH's Plugins page would, and DSH can stay open:
 the page then lists it as AmphionLive, with the pet's face as its icon, and can turn it off.
 
+Walkthrough of AmphionLive in DSH:
 
 https://github.com/user-attachments/assets/30846de2-55c7-4b0e-b183-b1f7554a24bd
 
-
 ## Start a voice session
 
-1. Choose a voice model, or use the default ChatGPT voice login
-   ([voice frontends](../../user-guide/voice-frontends.md)). You can switch and configure
-   voice models directly in **DSH Settings → AmphionLive**, in the pet/voice window's
-   **Voice model** panel, or with `/live model` and `/live config` — including hosted
-   AmphionLive-1.0 (`live.amphiondev.com`), local AmphionLive-1.0, Qwen Audio Realtime,
-   and OpenAI or Azure Realtime. If you keep the default GPT Live (Codex) model, DSH has
-   no ChatGPT sign-in of its own: install the Codex CLI first if needed
-   (`npm install -g @openai/codex`) and sign in with file-backed storage, because
-   AmphionLive reads the Codex CLI login file, never the system keyring, and a DeepSeek
-   login does not replace it
-   ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
+1. Source installs default to AmphionLive-1.0. Use **Settings → AmphionLive** to [connect FourHz](../fourhz.md) or choose another voice model with `/live model`.
 2. Open a conversation. The pet appears on the desktop and a microphone button in the
    message box. Nothing listens until you start voice.
 3. Optional, while voice is off: pick devices with `/live devices` and a voice with
@@ -68,7 +58,7 @@ again at 1 s only once a pet has run for 60 s. It never starts voice by itself.
 | `/live start` | Start voice in this conversation; refused while voice is on in another one |
 | `/live stop` | Stop voice, whichever conversation started it |
 | `/live model`, `/live model <preset>` | Pick or switch the active voice model preset (`amphionlive`, `codex`, `amphionlive-local`, `openai`, `qwen`, `azure`) |
-| `/live config`, `/live config <field> <value>` | Show or update the active voice frontend settings (endpoint, model, voice, API key, and so on) |
+| `/live config`, `/live config <field> <value>` | Show or update the active voice frontend settings (endpoint, model, voice, prompt language, and so on). API keys are refused in chat; enter them in **DSH Settings → AmphionLive** or the `.env` file |
 | `/live mode`, `/live mode pet` / `plain` | Show the presentation mode, or switch between the pet and the voice window, which also undoes `/live surface external`; voice keeps running |
 | `/live mute` / `unmute` | Stop or restore the microphone while voice stays on, as in Pi; **Ctrl+Shift+M** toggles it while the DSH window has focus, and so does the pet's menu. Each voice session starts unmuted |
 | `/live ptt`, `/live ptt on` / `off` | Show whether push-to-talk is on and the talk key; turn [push-to-talk](#push-to-talk) on, or go back to the open microphone |
@@ -144,9 +134,8 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
 - On a Mac keyboard **F8** is the play/pause media key by default: press **fn**+**F8**, or
   turn on *Use F1, F2, etc. keys as standard function keys* in System Settings.
 - `AMPHIONLIVE_PTT_KEY` takes `F1` through `F12` in any case (`f9` works), from the
-  environment DSH starts with; any other value keeps **F8** and logs a warning. The key is
-  parsed in `harness/hosts/dsh/src/voice-runtime.ts`; the microphone button's tooltip
-  shows it.
+  environment DSH starts with; any other value keeps **F8** and logs a warning. The
+  microphone button's tooltip shows the active key.
 
 ### Devices and voice
 
@@ -156,10 +145,9 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
   unreadable device list fails the start.
 - `/live voice` asks "Select voice" with the voices matching the active frontend: the
   AmphionLive-1.0 reference voices (`serena`, `vivian`, `sohee`, `ono_anna`, `ryan`), the
-  nine `gpt-live-1-codex` voices (`AMPHIONLIVE_VOICES`; `cove` without a pick,
-  `DEFAULT_VOICE`, both in `harness/core/src/orchestrator.ts`), or the OpenAI / Qwen
-  Realtime voices. The pick applies to later sessions (and updates the active frontend's
-  voice when a custom frontend is configured) and is refused while voice is on
+  nine `gpt-live-1-codex` voices (`cove` by default), or the OpenAI / Qwen
+  Realtime voices. The pick applies to later sessions (and saves `frontend.voice` to
+  `config.json` when a custom frontend is configured) and is refused while voice is on
   ("Stop AmphionLive voice before picking a voice.").
 
 ### Recording and export (internal)
@@ -249,7 +237,7 @@ AmphionLive-1.0 it stays in DSH's prompt
 | Exports (internal) | `$DSH_HOME/amphionlive-exports/`, else `~/.dsh/amphionlive-exports/` | `AMPHIONLIVE_EXPORT_DIR` |
 | Pet position and the pet's Electron data | `$DSH_HOME/amphionlive-desktop/`, else `~/.dsh/amphionlive-desktop/` (`position.json`, `electron/`) | None |
 | Push-to-talk, typed input, recording and mode, after `/live remember on` | The `switches` section of your own config file, by default `~/.config/amphionlive/config.json`, shared with the other hosts | `AMPHIONLIVE_CONFIG` |
-| Devices, voice, surface; the switches above while remember is off | In memory only | None |
+| Devices, ChatGPT voice choice, surface; the switches above while remember is off | In memory only (`frontend.voice` for a configured frontend is saved in `config.json`) | None |
 | Diagnostics | Not kept | `AMPHIONLIVE_LOG`, a file path |
 
 `AMPHIONLIVE_RECORD_DIR` and `AMPHIONLIVE_EXPORT_DIR` expand `~`, and a relative path is taken
@@ -274,8 +262,9 @@ start it, set it for your user in PowerShell, then quit DSH fully and start it a
   [browser client](web.md#run-it).
 - With push-to-talk on, the talk key starts voice.
 - **F8** does nothing while DSH is minimized or the pet or the voice window has focus.
-- Devices, the voice, mute and `/live surface` are lost when DSH or the plugin restarts,
-  and so are push-to-talk, typed input, recording and the mode unless
+- Audio devices, the ChatGPT voice choice, mute and `/live surface` are lost when
+  DSH or the plugin restarts (`frontend.voice` for a configured frontend is saved in
+  `config.json`), and so are push-to-talk, typed input, recording and the mode unless
   `/live remember on` keeps them.
 - No pet or voice window without the DSH desktop app (the DSH Web profile in a browser).
 - On Windows, a Bluetooth headset's microphone in hands-free mode (16 kHz) marks its audio

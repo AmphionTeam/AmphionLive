@@ -65,8 +65,8 @@ def test_engine_prepares_at_the_decision_and_holds_the_start():
     session, sent = engine_with_talker()
     session._tell('start', 5, 40)
     assert sent == [('prepare', 5)]
-    session._tell('token', 5, 11, None)
-    assert sent[1:] == [('start', 5, 40), ('token', 5, 11, None)]
+    session._tell('token', 5, 11)
+    assert sent[1:] == [('start', 5, 40), ('token', 5, 11)]
 
 
 def test_a_tool_only_reply_ends_its_prepared_turn_silently():

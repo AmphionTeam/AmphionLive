@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Tests for DSH voice model configuration: `/live model`, `/live config`,
- * AmphionLive-1.0 hosted service (`wss://live.amphiondev.com/v1/realtime`),
+ * AmphionLive-1.0 hosted service (`wss://live.fourhz.ai/api/preview/voice`),
  * invite code redemption, server probing, and the native DSH Settings section.
  */
 import {existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
@@ -84,9 +84,15 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
   }
 
   it('detects built-in voice presets cleanly', () => {
-    expect(detectVoicePreset(undefined)).toBe('codex');
+    expect(detectVoicePreset(undefined)).toBe('amphionlive-local');
     expect(
       detectVoicePreset({provider: 'amphionlive-1', websocketUrl: AMPHIONLIVE_HOSTED_WS_URL})
+    ).toBe('amphionlive');
+    expect(
+      detectVoicePreset({
+        provider: 'amphionlive-1',
+        websocketUrl: 'wss://live.fourhz.cn/api/preview/voice',
+      })
     ).toBe('amphionlive');
     expect(
       detectVoicePreset({provider: 'amphionlive-1', websocketUrl: AMPHIONLIVE_LOCAL_WS_URL})
@@ -104,14 +110,14 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
     const {controller, run} = setupHost();
     try {
       const initial = await controller.getConfig();
-      expect(initial.preset).toBe('codex');
-      expect(initial.provider).toBe('codex');
+      expect(initial.preset).toBe('amphionlive-local');
+      expect(initial.provider).toBe('amphionlive-1');
       expect(initial.hostedWebsocketUrl).toBe(AMPHIONLIVE_HOSTED_WS_URL);
       expect(initial.hostedAppUrl).toBe(AMPHIONLIVE_HOSTED_APP_URL);
 
       const hosted = await run('/live model amphionlive');
       expect(hosted.kind).toBe('success');
-      expect(hosted.text).toContain('live.amphiondev.com');
+      expect(hosted.text).toContain('live.fourhz.ai');
       const afterHosted = await controller.getConfig();
       expect(afterHosted.preset).toBe('amphionlive');
       expect(afterHosted.provider).toBe('amphionlive-1');
@@ -133,8 +139,8 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
 
       await run('/live config reset');
       const afterReset = await controller.getConfig();
-      expect(afterReset.preset).toBe('codex');
-      expect(afterReset.provider).toBe('codex');
+      expect(afterReset.preset).toBe('amphionlive-local');
+      expect(afterReset.provider).toBe('amphionlive-1');
     } finally {
       await controller.dispose();
     }
@@ -142,7 +148,7 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
 
   it('supports interactive /live model picker through DSH userQuestions', async () => {
     const {controller, run} = setupHost({
-      askSelected: 'AmphionLive-1.0 (live.amphiondev.com)',
+      askSelected: 'AmphionLive-1.0 (FourHz)',
     });
     try {
       const res = await run('/live model');
@@ -174,7 +180,8 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
     const agent = new FakeAgent();
     const run = async (line: string) => (await commands.execute(agent as never, line)).result;
     try {
-      // 1. Default Codex (GPT Live): shows GPT Live voices
+      // 1. Explicit Codex login shows GPT Live voices
+      await run('/live model codex');
       await run('/live voice');
       expect(askedOptions[0]).toContain('cove');
       expect(askedOptions[0]).toContain('spruce');
@@ -209,7 +216,7 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
     try {
       const snapshot = await controller.getConfig();
       expect(snapshot.configError).toMatch(/frontend\.provider must be one of/);
-      expect(snapshot.preset).toBe('codex');
+      expect(snapshot.preset).toBe('amphionlive-local');
 
       // Saving without choosing a model keeps the file and explains why.
       await expect(controller.saveConfig({voice: null})).rejects.toThrow(/frontend\.provider/);
@@ -282,7 +289,7 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
         ? (JSON.parse(String(init.body)) as Record<string, unknown>)
         : undefined;
       calls.push({url, body, auth: headers.get('authorization') ?? undefined});
-      if (url === 'https://live.amphiondev.com/auth/invite/redeem') {
+      if (url === 'https://live.fourhz.ai/auth/invite/redeem') {
         return new Response(
           JSON.stringify({
             ok: true,
@@ -293,13 +300,13 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
           {status: 200, headers: {'content-type': 'application/json'}}
         );
       }
-      if (url === 'https://live.amphiondev.com/auth/keys') {
+      if (url === 'https://live.fourhz.ai/auth/keys') {
         return new Response(JSON.stringify({id: 'k_1', key: 'lck_test_personal_sk'}), {
           status: 200,
           headers: {'content-type': 'application/json'},
         });
       }
-      if (url === 'https://live.amphiondev.com/v1/models') {
+      if (url === 'https://live.fourhz.ai/v1/models') {
         return new Response(JSON.stringify({data: [{id: 'AmphionLive-1.0-9B'}]}), {
           status: 200,
           headers: {'content-type': 'application/json'},
@@ -314,7 +321,7 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
         code: 'abcd-efgh-ijkl',
         displayName: 'Alice',
       });
-      expect(redeemed.server).toBe('https://live.amphiondev.com');
+      expect(redeemed.server).toBe('https://live.fourhz.ai');
       expect(redeemed.displayName).toBe('Alice');
       expect(redeemed.credentialKind).toBe('key');
       expect(redeemed.config.preset).toBe('amphionlive');
@@ -323,11 +330,11 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
       expect(JSON.stringify(redeemed)).not.toContain('lck_test_personal_sk');
 
       expect(calls[0]).toMatchObject({
-        url: 'https://live.amphiondev.com/auth/invite/redeem',
+        url: 'https://live.fourhz.ai/auth/invite/redeem',
         body: {code: 'ABCD-EFGH-IJKL', display_name: 'Alice', client: 'web'},
       });
       expect(calls[1]).toMatchObject({
-        url: 'https://live.amphiondev.com/auth/keys',
+        url: 'https://live.fourhz.ai/auth/keys',
         auth: 'Bearer acc_ephemeral_token',
       });
 
@@ -341,7 +348,7 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
       expect(probe.status).toBe('ready');
       expect(probe.models).toEqual(['AmphionLive-1.0-9B']);
       expect(calls[2]).toMatchObject({
-        url: 'https://live.amphiondev.com/v1/models',
+        url: 'https://live.fourhz.ai/v1/models',
         auth: 'Bearer lck_test_personal_sk',
       });
     } finally {
@@ -421,7 +428,7 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
     const redeemInvite = vi.fn(async () => ({
       ok: true as const,
       value: {
-        server: 'https://live.amphiondev.com',
+        server: 'https://live.fourhz.ai',
         displayName: 'Tester',
         credentialKind: 'key' as const,
         config: hostedSnapshot,
@@ -432,7 +439,7 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
       value: {
         status: 'ready' as const,
         latencyMs: 42,
-        detail: 'Connected to https://live.amphiondev.com (AmphionLive-1.0-9B)',
+        detail: 'Connected to https://live.fourhz.ai (AmphionLive-1.0-9B)',
         models: ['AmphionLive-1.0-9B'],
       },
     }));
@@ -513,7 +520,7 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
         code: 'TEST-CODE-1234',
         websocketUrl: AMPHIONLIVE_HOSTED_WS_URL,
       });
-      expect(container.textContent).toContain('https://live.amphiondev.com');
+      expect(container.textContent).toContain('https://live.fourhz.ai');
     } finally {
       await act(async () => root.unmount());
       container.remove();

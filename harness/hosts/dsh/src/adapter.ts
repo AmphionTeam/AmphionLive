@@ -173,7 +173,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
     const resolved = await readCodexCliCredential();
     if (!resolved) {
       throw new Error(
-        'ChatGPT voice login is required for the default GPT Live (Codex) voice model. ' +
+        'ChatGPT voice login is required for the GPT Live (Codex) voice model. ' +
           'To use another voice model (hosted AmphionLive-1.0, Qwen, OpenAI Realtime and others), ' +
           "switch it in DSH Settings → AmphionLive, the pet's Voice model menu, or /live model and /live config. " +
           'To sign in with ChatGPT instead, install the Codex CLI first if codex is not found ' +

@@ -333,7 +333,7 @@ app.whenReady().then(async () => {
   });
   ipcMain.on('voice-open-portal', event => {
     if (event.sender !== details?.webContents) return;
-    void shell.openExternal('https://live.amphiondev.com/app/');
+    void shell.openExternal('https://amphionlive.github.io/');
   });
   const talk = () => {
     const primary = primaryVoiceAction(view, pendingAction(), t);

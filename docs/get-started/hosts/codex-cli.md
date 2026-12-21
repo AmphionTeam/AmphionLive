@@ -15,7 +15,7 @@ The plugin is an MCP server with four tools, seven lifecycle hooks and the `live
 | Route | Command | Notes |
 | --- | --- | --- |
 | Published package | `npm install -g @amphionteam/amphionlive-codex`, then `amphionlive-codex install` | After the one-time registry setup ([install](../install.md#codex-cli)) |
-| From source | In a built checkout, `pnpm --dir harness/hosts/codex-cli link --global`, then `amphionlive-codex install` | Run `amphionlive-codex install` again after a change under `harness/hosts/codex-cli/plugin/` ([from source](../from-source.md#codex-cli)) |
+| From source | In a built checkout, `pnpm add --global ./harness/hosts/codex-cli` (pnpm 10 and older: `pnpm --dir harness/hosts/codex-cli link --global`), then `amphionlive-codex install` | Run `amphionlive-codex install` again after a change under `harness/hosts/codex-cli/plugin/` ([from source](../from-source.md#codex-cli)) |
 
 ```bash
 npm install -g @amphionteam/amphionlive-codex
@@ -43,10 +43,7 @@ after every update. [Install](../install.md#update-and-uninstall) and
    - If the skill or tools are missing, run `amphionlive-codex install` **in Terminal**, then retry.
    - After the check passes, type `$live status` **inside Codex** and review the tool approval if Codex asks.
 2. Turn off Codex CLI's built-in voice mode: both want the microphone.
-3. Have a ChatGPT voice login, unless a `frontend` section names another voice model
-   ([voice frontends](../../user-guide/voice-frontends.md)). AmphionLive reads the Codex CLI
-   login file, never the system keyring
-   ([Sign in for Claude Code, Codex CLI and DSH](../install.md#sign-in-for-claude-code-codex-cli-and-dsh)).
+3. [Connect AmphionLive-1.0](web.md#connect-a-model) (default when installed from source) or [choose another](../../user-guide/voice-frontends.md).
 4. Type `$live` or `$live start`, or pick `live` in `/skills` and ask it to start. Codex CLI calls the
    `live` tool, then `listen`. The microphone opens only on this explicit start.
 5. Speak. Codex CLI does the work in this conversation, with its normal tools and approval
@@ -79,7 +76,7 @@ asked for by name.
 | `$live devices` | [Pick the microphone and speaker](../../user-guide/switches.md#devices) in a form; without forms, the system defaults stay |
 | `$live status` | Show the voice frontend in use |
 | `$live config`, `$live config <field> <value>` | Show or edit the `frontend` while voice is off ([voice frontends](../../user-guide/voice-frontends.md)); without forms, name the field and value |
-| `$live voice`, `$live voice <name>` | [Pick the voice](../../user-guide/switches.md#voice): one of the nine `gpt-live-1-codex` voices, or a configured frontend's |
+| `$live voice`, `$live voice <name>` | [Pick the voice](../../user-guide/switches.md#voice) for the active voice model |
 | `$live setup` | Every switch except draft mode in one form |
 | `$live login`, `$live logout` | Sign this computer in to (or out of) the AmphionLive account of the server the `amphionlive-1` front end runs on, as in [Pi](pi.md#signing-in-to-an-amphionlive-account) |
 | `$live draft off` | The only draft action: turns off a draft mode remembered in another host; `draft on` and a bare `draft` are refused |

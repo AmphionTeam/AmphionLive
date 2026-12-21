@@ -8,7 +8,7 @@ import torch
 from safetensors.torch import save_file
 from torch import nn
 
-from amphionlive1.checkpoint import HF_FILES, HF_MODEL, HF_MODEL_INDEX, checkpoint_hidden_size, read_hf_heads, validate_checkpoint
+from amphionlive1.checkpoint import HF_FILES, HF_MODEL, HF_MODEL_INDEX, read_hf_heads, validate_checkpoint
 from amphionlive1.decode_presets import checkpoint_preset
 from amphionlive1.layout import checkpoint_contract
 from amphionlive1.model import AudioProjector, load_thinker_weights, thinker_model_path
@@ -33,7 +33,6 @@ def test_hf_checkpoint_loads_and_uses_its_training_defaults(tmp_path):
     })
 
     assert validate_checkpoint(tmp_path) == HF_FILES
-    assert checkpoint_hidden_size(tmp_path, {}) == 4
     assert torch.equal(read_hf_heads(tmp_path / 'heads.safetensors')['audio_yield_head']['null_hidden'], null)
     assert checkpoint_preset(tmp_path) == 'v4.1'
     assert checkpoint_contract(tmp_path)[1].name == 'frontend_contract_v5_1.json'
@@ -79,7 +78,6 @@ def test_merged_checkpoint_loads_without_a_backbone_or_adapter(tmp_path, sharded
 
     assert validate_checkpoint(tmp_path) == (model_file, *HF_FILES[1:])
     assert thinker_model_path({}, tmp_path) == str(tmp_path)
-    assert checkpoint_hidden_size(tmp_path, {}) == 4
     args = SimpleNamespace(checkpoint=tmp_path, config='config/model.yaml')
     assert run_settings(args, {})[0] == dict(header_frames=0, talker_number_words=True, speech_delay_frames=1)
 

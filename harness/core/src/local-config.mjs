@@ -2,6 +2,14 @@ import {existsSync} from 'node:fs';
 import {homedir} from 'node:os';
 import {join, resolve} from 'node:path';
 
+// Shared by the plugin runtimes and the unbuilt local Web client.
+export const DEFAULT_VOICE_FRONTEND = Object.freeze({
+  provider: 'amphionlive-1',
+  websocketUrl: 'ws://127.0.0.1:8765',
+  voice: 'serena',
+  apiKeyEnv: 'AMPHIONLIVE_LOCAL_API_KEY',
+});
+
 const LEGACY_NAME = 'livecode';
 const LEGACY_ENV_PREFIX = 'LIVECODE_';
 const PREFIX = 'AMPHIONLIVE_';

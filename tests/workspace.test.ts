@@ -1,6 +1,7 @@
 // The harness layout: every workspace package is built by the root project, and its TypeScript project references
 // follow its workspace dependencies, so `tsc -b` builds packages in dependency order.
-import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {execFileSync} from 'node:child_process';
+import {existsSync, lstatSync, readdirSync, readFileSync} from 'node:fs';
 import {join, relative, resolve} from 'node:path';
 import {describe, expect, it} from 'vitest';
 
@@ -53,4 +54,29 @@ describe.each(typescript)('%s', dir => {
     expect(extended.length).toBeGreaterThan(0);
     for (const value of extended) expect(resolve(ROOT, dir, value)).toBe(resolve(ROOT, dir, base));
   });
+});
+
+it('contains no outdated legacy hosted domains anywhere in tracked files', () => {
+  const legacyHost = new RegExp(
+    `(?:${['amphion', 'dev'].join('')}|live\\.${['amphion', '\\.dev'].join('')})`,
+    'i'
+  );
+  const bareDomain = new RegExp(['amphion', '\\.dev'].join(''), 'i');
+  const bareDomainAllowlist = new Set(['demos/workspaces/amphionteam/index.html']);
+  const files = execFileSync('git', ['ls-files', '-z'], {cwd: ROOT})
+    .toString('utf8')
+    .split('\0')
+    .filter(Boolean);
+  const hits: string[] = [];
+  for (const file of files) {
+    const full = join(ROOT, file);
+    if (!lstatSync(full).isFile()) continue;
+    const raw = readFileSync(full);
+    if (raw.includes(0)) continue;
+    const text = raw.toString('utf8');
+    if (legacyHost.test(text) || (!bareDomainAllowlist.has(file) && bareDomain.test(text))) {
+      hits.push(file);
+    }
+  }
+  expect(hits).toEqual([]);
 });

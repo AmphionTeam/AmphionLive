@@ -461,8 +461,6 @@ def build_manifest(
         "talker_has_trained_weights": False,
         "talker_resolution_tier": "released",
         "talker_source": talker_source,
-        "talker_bridge_enabled": False,
-        "talker_bridge_text_scale": 0.0,
         "decode_preset": {
             "yield_readout": yield_readout,
             "yield_threshold": 0.005,

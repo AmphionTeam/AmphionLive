@@ -16,7 +16,7 @@ sits between them.
 
 | | Voice model (frontend) | Coding agent (backend) |
 | --- | --- | --- |
-| What it is | `gpt-live-1-codex` with the ChatGPT voice login by default, or a configured frontend | The agent inside Pi, Claude Code, Codex CLI or DSH |
+| What it is | AmphionLive-1.0 by default, or a configured frontend | The agent inside Pi, Claude Code, Codex CLI or DSH |
 | What it does | Listens, speaks, takes turns, yields when interrupted; decides whether an utterance needs the workspace; compresses results into a sentence or two | Reads and edits code, runs commands, reasons over several steps; the source of truth for results |
 | Prompt | `INSTRUCTIONS` (`harness/core/src/prompt.ts`) on cloud frontends; AmphionLive-1.0's server builds its trained prompt | Its own system prompt, plus `VOICE_AGENT_GUIDANCE` while voice listens (not in Codex CLI) |
 | `[BACKEND]` | Marks background results; core and the frontend add it. The model never says it handed work to a background agent | Never sees it; writes plain assistant text |
@@ -39,8 +39,8 @@ Core decides what the voice model must learn; the frontend words it (cloud front
   message. A result that sounds incomplete is for the user to judge. Typed or pasted text
   goes in as `[paste #n]`, never copied.
 - While a task runs, delegate follow-ups normally (they steer). On a corrected or replaced
-  goal ("I meant X", `不是这个，换成 X`), delegate `interrupt:` plus the corrected
-  instruction at once, even after acknowledging it; after a bare "wrong" or `不是`, ask
+  goal ("I meant X"), delegate `interrupt:` plus the corrected
+  instruction at once, even after acknowledging it; after a bare "wrong", ask
   what to change. To stop with nothing in its place, delegate exactly `cancel`.
 - Answer small talk and questions about the conversation itself.
 - Treat `[BACKEND]` commentary as awareness only. Progress gets one short sentence (from
@@ -176,11 +176,11 @@ For other modes, `handleDelegation` follows these steps.
 Control words (`cancel`, `approve`, `deny`) match only the whole delegation, ignoring case
 and a trailing `.`, `!` or `?`. A stop-only utterance (`stopRequest`) is at most 60
 characters after punctuation is stripped, holds a stop phrase, and is otherwise filler
-("cancel that, stop", `算了，取消吧，别做了`; not `cancel the deploy`). An explicit
+("cancel that, stop"). An explicit
 correction (`taskRedirection`) is a replacement instruction ("I meant X", "instead, use
-X", `不对，帮我找 X`), not bare disagreement ("wrong", `不是`). `STOP_EN`, `STOP_ZH`, the
+X"), not bare disagreement ("wrong"). `STOP_EN`, `STOP_ZH`, the
 filler words and the correction patterns are in `harness/core/src/prompt.ts`;
-[voice.md](../user-guide/voice.md#change-or-stop-a-running-task) lists them for users.
+[voice.md](../user-guide/voice.md#change-or-stop-a-running-task) gives English examples.
 
 ### Correction and stop repair
 
@@ -209,9 +209,9 @@ or interrupt clears the "opening already spoken" record (`spokenUpdate`), a stee
 The terminal hosts send one message (`voiceDelegationPrompt`): the call transcript, the
 request, or "Handle turn N." when the request repeats the user's last turn, and the
 reply-language rule. DSH splits the same task (`voiceDelegationParts`) into a folded context
-row and the request as the user's message, so its chat shows what the user asked; why, and
-when it falls back to one message, is in the
-[decision log](../project/decisions.md#2026-12-17-dsh-gives-the-agent-the-request-as-the-users-message-and-the-call-as-a-context-row).
+row and the request as the user's message. When an agent is busy or another turn is
+queued, DSH keeps a new request and its context in one message so they reach the same
+turn. A steer delivers both at the same step boundary.
 
 ### Typed text, pastes and images
 
@@ -423,9 +423,10 @@ These rules decide what the user hears and sees, not what the agent receives.
 - **Barge-in.** When user speech starts while the speaker plays, a speakable waits for its
   reply, or a reply is in progress, `Playback` (`harness/core/src/playback.ts`) suppresses
   the speaker and the engine drops queued and arriving audio, until the first speech that
-  answers the new input. This path needs user transcripts. The native
-  AmphionLive-1.0 server sends them with `--user-asr`. The frontend also handles
-  [yield frames](frontends.md#what-the-frontend-does) directly.
+  answers the new input. This path needs user transcripts. Frontends declaring
+  `protocol.nativeInterruption: true` (AmphionLive-1.0) bypass core's transcript-driven
+  `Playback` suppression and handle server [yield frames](frontends.md#what-the-frontend-does)
+  directly.
 - **Cut-off notices.** A result, failure or agent message the user talked over is shown by
   the host instead, as is whatever is unsaid when the session stops
   ([voice.md](../user-guide/voice.md#barge-in) has the wording).
@@ -479,7 +480,7 @@ in [controller.md](controller.md#on-demand-voice-and-standby).
 | A settled caption lingers; the status leaves "speaking" | 1.5 s; 1.5 s after the speaker falls quiet | `CAPTION_LINGER_MS`, `SPEAKER_IDLE_MS`, `harness/core/src/orchestrator.ts` |
 | Correction and stop repair grace | 800 ms | `REDIRECTION_GRACE_MS`, `harness/core/src/orchestrator.ts` |
 | A late server copy of a recovered correction is dropped | within 10 s | `RECOVERED_ECHO_MS`, `harness/core/src/orchestrator.ts` |
-| Voice turns sent with each submission | those no earlier submission carried, at most the last 12 | a literal in `harness/core/src/orchestrator.ts` |
+| Voice turns sent with each submission | those no earlier submission carried, at most the last 12 | `VOICE_CONTEXT_TURNS`, `harness/core/src/voice-delegation.ts` |
 | Startup context | newest messages under 5000 tokens at 3 characters per token, one developer message | `DEFAULT_CONTEXT_BUDGET_TOKENS`, `harness/core/src/orchestrator.ts`; `CHARS_PER_TOKEN`, `harness/core/src/prompt.ts` |
 | Echo marking | the last 6 requests and results; 0.7 similarity, 0.6 containment, filler up to 10 tokens | `MAX_ECHO_SOURCES`, `harness/core/src/orchestrator.ts`; `REQUEST_SIMILARITY`, `RESULT_CONTAINMENT`, `FILLER_MAX_TOKENS`, `harness/core/src/echo.ts` |
 | Audio level poll | every 100 ms | `LEVEL_POLL_INTERVAL_MS`, `harness/core/src/orchestrator.ts` |

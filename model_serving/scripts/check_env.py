@@ -65,12 +65,5 @@ for key in paths:
 if args.checkpoint:
     ckpt = Path(args.checkpoint)
     check('checkpoint', lambda: ', '.join(validate_checkpoint(ckpt)))
-    talker = ('bridge.pt', 'dots_core.pt') if (ckpt / 'bridge.pt').is_file() or (ckpt / 'dots_core.pt').is_file() else ()
-    for name in talker:
-        check(f'checkpoint {name}', lambda n=name: None if (ckpt / n).is_file() else (_ for _ in ()).throw(
-            FileNotFoundError(str(ckpt / n))))
-if cfg.get('talker_from'):
-    from amphionlive1.model import talker_weights
-    check('trained Talker donor', lambda: str(talker_weights(Path(args.checkpoint or '.'), cfg['talker_from'])))
 print('all good' if ok else 'some checks failed')
 sys.exit(0 if ok else 1)

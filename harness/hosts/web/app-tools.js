@@ -17,7 +17,8 @@ export const FOURHZ_SCENE_ALIASES = ['Four Hertz', 'fourhz.ai', '4Hz', '4 赫兹
 export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help']);
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
-const ABOUT_OPEN_DESCRIPTION = ' After opening About (关于), give the short introduction from the say field.';
+const ABOUT_OPEN_DESCRIPTION = ' After opening About (关于), give the short introduction from the say field. '
+  + 'For a specific topic call read_help directly. It opens the section and returns the answer.';
 
 /** One Help entry in the user's language, including the longer answer used in a call. */
 export function helpEntry(topic, lang = 'en') {
@@ -33,7 +34,7 @@ export function helpEntry(topic, lang = 'en') {
  * title in brackets where that differs, which sceneName reads back).
  */
 export function appSessionTools({voices, scenes, help = false, settingsLocked = false, canDelegate = true, canResetVoice = false}) {
-  const lang = {type: 'string', enum: ['en', 'zh'], description: 'The language of the About call'};
+  const lang = {type: 'string', enum: ['en', 'zh'], description: 'The language requested in the current question'};
   if (settingsLocked) {
     const sceneIds = scenes.map(sceneName);
     const values = [...new Set(canResetVoice ? [...sceneIds, 'default'] : sceneIds)];
@@ -84,7 +85,7 @@ export function appSessionTools({voices, scenes, help = false, settingsLocked = 
       + `Available topics: ${HELP_TOPICS.join(', ')}. Wait for the result, then give one brief answer based on say. Use details for follow-up questions.`,
     parameters: {type: 'object', additionalProperties: false, required: ['topic', 'lang'], properties: {
       topic: {type: 'string', enum: HELP_TOPICS}, lang}}},
-  ].filter(tool => help || tool.name !== 'read_help'); // read_help: only while the About page is in the call
+  ].filter(tool => help || tool.name !== 'read_help');
 }
 
 /**
@@ -104,6 +105,7 @@ export function sceneName(value) {
 // order they are tried: a plain call before the service call, so "plain call" stays plain.
 const SCENE_WORDS = [
   ['plain', /\bplain\b|\bnormal\b|just talk|\bchat\b|普通|聊天/],
+  ['about', /\babout\b|\bhelp\b|关于|帮助/],
   ['service', /\bservice\b|\bcustomer\b|\bstore\b|\bshop\b|\brestaurant\b|\border\b|\bphone\b|\bcall\b|客服|电话|服务|点餐|订餐/],
   ['site', /web ?site|\bsite\b|\bweb\b|官网|网站|网页/],
   ['build', /\bnew\b|\bblank\b|\bproject\b|\bbuild\b|新项目|项目|空白|新建/],
@@ -177,4 +179,16 @@ export function runAppTool(frame, app, {settingsLocked = false, canResetVoice = 
     }
   }
   return undefined;
+}
+
+// Resolve locally. A network language check would be on the critical path of every receipt.
+export function aboutLanguage(caption, requested, fallback) {
+  const text = String(caption ?? '').slice(-1500);
+  if (/(?:answer|respond|reply|speak|explain|say it) (?:only )?in (?:Chinese|Mandarin)\b|(?:用|换成|说)中文/i.test(text)) return 'zh';
+  if (/(?:answer|respond|reply|speak|explain|say it) (?:only )?in English\b|(?:用|换成|说)英(?:语|文)/i.test(text)) return 'en';
+  const han = text.match(/[\u3400-\u9fff]/g)?.length ?? 0;
+  const latin = text.match(/\b[a-z]{2,}\b/gi)?.length ?? 0;
+  if (han >= 2 && han >= latin) return 'zh';
+  if (latin >= 2 && han < 2) return 'en';
+  return ['en', 'zh'].includes(requested) ? requested : fallback;
 }

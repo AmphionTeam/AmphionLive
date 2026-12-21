@@ -1,13 +1,17 @@
 /**
  * Host-side voice frontend configuration, built-in model presets (including the
- * hosted AmphionLive-1.0 service at live.amphiondev.com), invite redemption,
+ * hosted AmphionLive-1.0 service on FourHz), invite redemption,
  * and server connectivity probes shared by `/live config` and DSH Settings.
  */
 import {chmodSync, existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {hostname} from 'node:os';
 import {dirname, join} from 'node:path';
 import {AMPHIONLIVE_VOICES as CODEX_VOICES} from '@amphionlive/core';
-import {amphionLiveEnv, canonicalEnvName} from '@amphionlive/core/local-config';
+import {
+  DEFAULT_VOICE_FRONTEND,
+  amphionLiveEnv,
+  canonicalEnvName,
+} from '@amphionlive/core/local-config';
 import {
   amphionLiveConfigPath,
   frontendEnvironment,
@@ -32,9 +36,9 @@ import type {
   AmphionLiveVoicePresetId,
 } from './voice-protocol.js';
 
-export const AMPHIONLIVE_HOSTED_APP_URL = 'https://live.amphiondev.com/app/';
-export const AMPHIONLIVE_HOSTED_WS_URL = 'wss://live.amphiondev.com/v1/realtime';
-export const AMPHIONLIVE_LOCAL_WS_URL = 'ws://127.0.0.1:8765';
+export const AMPHIONLIVE_HOSTED_APP_URL = 'https://amphionlive.github.io/';
+export const AMPHIONLIVE_HOSTED_WS_URL = 'wss://live.fourhz.ai/api/preview/voice';
+export const AMPHIONLIVE_LOCAL_WS_URL = DEFAULT_VOICE_FRONTEND.websocketUrl;
 export const QWEN_DEFAULT_WS_URL = 'wss://dashscope.aliyuncs.com/api-ws/v1/realtime';
 
 /** Reference voices accepted by AmphionLive-1.0 (`model_serving/amphionlive1/server.py`). */
@@ -80,9 +84,9 @@ export interface VoiceModelPreset {
 export const VOICE_MODEL_PRESETS: readonly VoiceModelPreset[] = [
   {
     id: 'amphionlive',
-    aliases: ['amphionlive', 'amphionlive-1', 'amphionlive-hosted', 'hosted', '9b'],
-    label: 'AmphionLive-1.0 (live.amphiondev.com)',
-    description: 'Hosted full-duplex voice model at wss://live.amphiondev.com/v1/realtime',
+    aliases: ['amphionlive', 'amphionlive-1', 'amphionlive-hosted', 'hosted', 'fourhz', '9b'],
+    label: 'AmphionLive-1.0 (FourHz)',
+    description: 'Hosted full-duplex voice model at wss://live.fourhz.ai/api/preview/voice',
     frontend: {
       provider: 'amphionlive-1',
       websocketUrl: AMPHIONLIVE_HOSTED_WS_URL,
@@ -91,19 +95,16 @@ export const VOICE_MODEL_PRESETS: readonly VoiceModelPreset[] = [
   },
   {
     id: 'codex',
-    aliases: ['codex', 'gpt-live', 'gpt', 'chatgpt', 'default'],
+    aliases: ['codex', 'gpt-live', 'gpt', 'chatgpt'],
     label: 'GPT Live (ChatGPT / Codex login)',
-    description: 'Default ChatGPT voice login (gpt-live-1-codex)',
+    description: 'ChatGPT voice login (gpt-live-1-codex)',
   },
   {
     id: 'amphionlive-local',
-    aliases: ['amphionlive-local', 'local'],
+    aliases: ['amphionlive-local', 'local', 'default'],
     label: 'AmphionLive-1.0 (Local)',
     description: 'Self-hosted full-duplex server at ws://127.0.0.1:8765',
-    frontend: {
-      provider: 'amphionlive-1',
-      websocketUrl: AMPHIONLIVE_LOCAL_WS_URL,
-    },
+    frontend: {...DEFAULT_VOICE_FRONTEND},
   },
   {
     id: 'openai',
@@ -176,11 +177,15 @@ export function findEditableConfigField(name: string): EditableConfigField | und
 export function detectVoicePreset(
   frontend: AmphionLiveFrontendConfig | undefined
 ): AmphionLiveVoicePresetId {
-  if (!frontend) return 'codex';
+  if (!frontend) return 'amphionlive-local';
+  if (frontend.provider === 'codex') return 'codex';
   const provider = frontend.provider ?? 'openai-realtime';
   if (AMPHIONLIVE_PROVIDERS.has(provider)) {
     const url = frontend.websocketUrl?.trim() ?? '';
-    if (url === AMPHIONLIVE_HOSTED_WS_URL || /^wss:\/\/live\.amphiondev\.com(?:\/|$)/i.test(url)) {
+    if (
+      url === AMPHIONLIVE_HOSTED_WS_URL ||
+      /^wss:\/\/live\.fourhz\.(?:ai|cn)(?:\/|$)/i.test(url)
+    ) {
       return 'amphionlive';
     }
     if (
@@ -275,7 +280,7 @@ export async function readVoiceConfigSnapshot(
 ): Promise<AmphionLiveConfigSnapshot> {
   const path = resolveEditableConfigPath(options.configPath);
   const {config, frontendError} = readEditableConfig(path);
-  const frontend = config.frontend;
+  const frontend: AmphionLiveFrontendConfig = config.frontend ?? {...DEFAULT_VOICE_FRONTEND};
   const preset = detectVoicePreset(frontend);
   const apiKeyEnv = canonicalEnvName(frontend?.apiKeyEnv ?? DEFAULT_API_KEY_ENV);
   const env = frontendEnvironment(path);
@@ -297,7 +302,7 @@ export async function readVoiceConfigSnapshot(
     preset,
     configPath: path,
     voiceActive: options.voiceActive,
-    provider: frontend ? frontend.provider ?? 'openai-realtime' : 'codex',
+    provider: frontend.provider ?? 'openai-realtime',
     ...(frontend?.model ? {model: frontend.model} : {}),
     ...(frontend?.voice ? {voice: frontend.voice} : {}),
     ...(frontend?.protocol ? {protocol: frontend.protocol} : {}),
@@ -332,12 +337,10 @@ export async function saveVoiceConfigPatch(
   const {config, frontendError} = readEditableConfig(path);
   const {patch} = options;
 
-  let nextFrontend: AmphionLiveFrontendConfig | undefined = config.frontend
-    ? {...config.frontend}
-    : undefined;
+  let nextFrontend: AmphionLiveFrontendConfig = {...(config.frontend ?? DEFAULT_VOICE_FRONTEND)};
 
   if (patch.preset === 'codex') {
-    nextFrontend = undefined;
+    nextFrontend = {provider: 'codex'};
   } else if (patch.preset && patch.preset !== 'custom') {
     const preset = findVoicePreset(patch.preset);
     if (!preset) throw new Error(`Unknown voice model preset: ${patch.preset}`);
@@ -374,9 +377,8 @@ export async function saveVoiceConfigPatch(
 
   if (hasFrontendFieldUpdate) {
     if (patch.provider === 'codex') {
-      nextFrontend = undefined;
+      nextFrontend = {provider: 'codex'};
     } else {
-      nextFrontend ??= {};
       setOptionalString(nextFrontend, 'provider', patch.provider);
       setOptionalString(nextFrontend, 'model', patch.model);
       setOptionalString(nextFrontend, 'voice', patch.voice);
@@ -415,7 +417,7 @@ export async function saveVoiceConfigPatch(
   }
 
   const nextConfig: AmphionLiveConfig = {...config};
-  if (nextFrontend && Object.keys(nextFrontend).length > 0) {
+  if (Object.keys(nextFrontend).length > 0) {
     nextConfig.frontend = nextFrontend;
   } else {
     delete nextConfig.frontend;
@@ -451,7 +453,7 @@ export async function saveVoiceConfigPatch(
 
 /**
  * Redeems an AmphionLive invite code against the configured gateway (defaulting
- * to `wss://live.amphiondev.com/v1/realtime`), creates a personal SK (or saves
+ * to `wss://live.fourhz.ai/api/preview/voice`), creates a personal SK (or saves
  * the account refresh token when returned), stores it privately beside the user
  * config, and selects the hosted `amphionlive-1` frontend.
  */
@@ -574,10 +576,10 @@ export async function probeVoiceFrontend(
 ): Promise<AmphionLiveProbeResult> {
   const path = resolveEditableConfigPath(options.configPath);
   const config = readConfigOrEmpty(path);
-  const frontend = config.frontend;
+  const frontend: AmphionLiveFrontendConfig = config.frontend ?? {...DEFAULT_VOICE_FRONTEND};
   const startedAt = Date.now();
 
-  if (!frontend) {
+  if (frontend.provider === 'codex') {
     const {readCodexCliCredential} = await import('@amphionlive/core/codex-auth');
     const credential = await readCodexCliCredential().catch(() => undefined);
     return {
@@ -610,7 +612,7 @@ export async function probeVoiceFrontend(
       status: 'unconfigured',
       latencyMs: Date.now() - startedAt,
       detail:
-        'AmphionLive-1.0 requires a WebSocket URL (for example wss://live.amphiondev.com/v1/realtime).',
+        'AmphionLive-1.0 requires a WebSocket URL (for example wss://live.fourhz.ai/api/preview/voice).',
     };
   }
 
