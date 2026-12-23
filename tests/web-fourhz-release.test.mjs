@@ -114,7 +114,7 @@ for (const lang of ['en', 'zh'])
       assert.equal(p.sessionMode, 'delegation');
       assert.equal(new Set(names).size, names.length);
       assert(names.includes('change_setting'));
-      const delegate = ['normal', 'fourhz', 'blank', 'voice-cloning'].includes(id);
+      const delegate = ['normal', 'fourhz', 'blank', 'about', 'voice-cloning'].includes(id);
       assert.equal(Boolean(p.computer), delegate);
       assert.equal(p.withoutTools.includes('delegate'), !delegate);
       assert.equal(
@@ -142,6 +142,10 @@ for (const lang of ['en', 'zh'])
         assert.match(r.say, /AmphionLive/);
         assert.equal(/[\u4e00-\u9fff]/.test(r.say), lang === 'zh');
       } else if (id === 'about') {
+        assert.equal(p.computer.agent_id, server.agent_id);
+        assert.equal(p.callMode, 'delegation');
+        assert(p.memories.some(m => m.includes('9B') && m.includes('delegate')));
+        assert(tools.helpEntry('open_source', lang).details.includes('github.com/AmphionTeam/AmphionLive'));
         assert.equal(tools.HELP_TOPICS.length, 22);
         for (const topic of tools.HELP_TOPICS) {
           let shown;

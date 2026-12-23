@@ -114,10 +114,10 @@ it('keeps the FourHz server agent for delegated scenes and leaves service calls 
 it.each(['en', 'zh'])('starts the FourHz About scene with help tools and a connection greeting in %s', language => {
   const target = {kind: 'plain', help: true, voiceOnly: true};
   const plan = planFor(target, 'delegation', language, false, {local: true}, true);
-  expect(plan.computer).toBeUndefined();
+  expect(plan.computer).toBe(agent);
   expect(plan.greeting).toBe(true);
   expect(plan.memories).toContain('Use read_help for app questions.');
-  expect(render(plan).tools.map(schema => schema.name)).toEqual(['read_help']);
+  expect(render(plan).tools.map(schema => schema.name)).toEqual(expect.arrayContaining(['read_help', 'delegate']));
 });
 
 it('selects the About preview before opening a call on the About page', () => {

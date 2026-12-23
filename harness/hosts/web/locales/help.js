@@ -5,8 +5,8 @@
 export default {
   en: {
     'open_source.title': 'Open source and public releases',
-    'open_source.say': 'Yes. The code is on GitHub. You can download the model weights and EmiliaDuplex from Hugging Face.',
-    'open_source.body': 'AmphionLive publishes its voice application, agent integrations and model serving code under Apache 2.0. The AmphionLive-1.0 checkpoints and the EmiliaDuplex training dataset are publicly available. See the model cards for upstream component licenses and the dataset card for the data terms.',
+    'open_source.say': 'You’ll find it on GitHub under AmphionTeam, in the AmphionLive repository.',
+    'open_source.body': 'https://github.com/AmphionTeam/AmphionLive\n\nAmphionLive publishes its voice application, agent integrations and model serving code under Apache 2.0. The AmphionLive-1.0 checkpoints and the EmiliaDuplex training dataset are publicly available. See the model cards for upstream component licenses and the dataset card for the data terms.',
     'harness.title': 'The AmphionLive harness',
     'harness.say': 'The harness runs the conversation. It streams your audio to the speech model, keeps playback and interruptions in sync, and hands longer work to a coding agent when you ask it to.',
     'harness.spokenDetails': 'The harness connects your browser or terminal to the speech model. It streams audio, handles captions and sends delegated tasks to the coding agent.',
@@ -77,8 +77,8 @@ export default {
   },
   'zh-CN': {
     'open_source.title': '开源代码与公开发布',
-    'open_source.say': '开源了。源码可以公开查看，语音模型和训练语料也能下载。',
-    'open_source.body': 'AmphionLive 在 GitHub 以 Apache 2.0 许可证发布语音应用、代理集成和模型服务代码。AmphionLive-1.0 权重和 EmiliaDuplex 训练数据可以在 Hugging Face 下载。上游组件的许可证见模型卡，数据的使用条款见数据卡。',
+    'open_source.say': '代码开源了。在 GitHub 上找到 AmphionTeam 组织，仓库名就是 AmphionLive。',
+    'open_source.body': 'https://github.com/AmphionTeam/AmphionLive\n\nAmphionLive 在 GitHub 以 Apache 2.0 许可证发布语音应用、代理集成和模型服务代码。AmphionLive-1.0 权重和 EmiliaDuplex 训练数据可以在 Hugging Face 下载。上游组件的许可证见模型卡，数据的使用条款见数据卡。',
     'harness.title': 'AmphionLive 的语音编排框架（harness）',
     'harness.say': 'Harness 负责把一通语音对话跑起来。它把麦克风声音送给模型，协调播放和打断，也能把耗时的任务交给编程代理去做。',
     'harness.spokenDetails': '语音框架负责把麦克风声音送给模型，处理播放、打断和字幕。需要代理执行的任务也会从这里转发，你可以继续通话。',

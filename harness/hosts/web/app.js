@@ -2107,7 +2107,7 @@ let preparingPublicAgent;
 let publicStartPending = false;
 
 function publicNeedsAgent(target) {
-  return !target.help && target.kind !== 'service' && target.workspace?.name !== 'robot-yard';
+  return target.kind !== 'service' && target.workspace?.name !== 'robot-yard';
 }
 
 function preparePublicAgent() {
@@ -2265,7 +2265,7 @@ function sessionPlan(target = selectedTarget()) {
       instructions: store?.instructions ?? '', basePrompt: false, withoutTools: SERVICE_WITHOUT_TOOLS, promptLanguage: undefined,
       greeting: false};
   }
-  // A plain call delegates when the switch in Chat says so; one from the orb on another page (voiceOnly) never does.
+  // FourHz About keeps the same hosted agent as a plain call. Other deployments keep their own switch.
   const usePublicAgent = publicDemo && publicNeedsAgent(target);
   const callMode = publicDemo ? (usePublicAgent ? 'delegation' : 'qa') : target.kind === 'plain' ? target.voiceOnly ? 'qa' : mode
     : target.kind === 'demo' && demoReadOnly() ? mode : 'delegation';
@@ -2365,6 +2365,12 @@ function localAgentLine(agent) {
  * opens that topic on the page as it is spoken (as a site is answered by opening its pages).
  */
 function helpContext(language, dedicated) {
+  if (publicDemo) {
+    const page = dedicated ? `The user is on the AmphionLive About page. Available topics:\n${helpIndex(language)}\n` : '';
+    return page + (language === 'zh'
+      ? '当前语音模型是 AmphionLive-1.0 9B，后台代理负责执行任务。产品问题先用 read_help 查具体章节，外部查询和任务用 delegate。用本轮语言简短回答。'
+      : 'The voice model is AmphionLive-1.0 9B. Use read_help for the specific product topic and delegate for external lookups and tasks. Answer briefly in the current language.');
+  }
   if (!dedicated) return language === 'zh'
     ? '询问 AmphionLive 或「关于」页的内容时，先静默调用 read_help 打开具体章节。按本轮问题的语言回答。不要委派查网页。只要求打开关于页时用 open_view。外部任务仍可委派。'
     : 'For questions about AmphionLive or its About page, silently call read_help for the specific topic first. Use the current question’s language. Never delegate these lookups. Use open_view to open About. Delegate external tasks as usual.';
