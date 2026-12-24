@@ -32,7 +32,7 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 
 ## 动态
 
-- **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html)（1.7B、4B、9B）和 [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)（9B）现已**原生**支持 AmphionLive-1.0 的高速全双工语音推理。
+- **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html)（1.7B、4B、9B）和 [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)（9B，高并发）现已**原生支持** AmphionLive-1.0 的高速全双工语音推理。
 
   <details>
   <summary><b>点击展开 AmphionLive 在 Trio Engine 上的多路并发演示</b></summary>
