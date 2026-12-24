@@ -216,15 +216,6 @@ The repository holds both halves:
 - **The harness** ([`harness/`](harness/)) includes the coding agent plugins, Rust audio engine, browser client, setup page and macOS app.
 - **Model serving** ([`model_serving/`](model_serving/)) includes servers for AmphionLive-1.0 and [AmphionLive-VoiceControl-9B](model_serving/voice_control/README.md). You can run inference on a remote GPU over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel).
 
-| Part | Runs on | Needs |
-| --- | --- | --- |
-| Your coding agent (Claude Code, Codex CLI, Pi or DSH) | Your computer | The agent, with its own model and account |
-| AmphionLive plugin and audio engine | Your computer: Linux x64, macOS arm64, or Windows x64 for DSH (terminal agents on Windows: WSL 2) | Node.js 22.19+ and pnpm; Rust to build the audio engine |
-| Browser client and setup page | Your computer | Node.js and a browser |
-| [Desktop voice control](docs/architecture/desktop.md) | Your Mac | macOS 14+, Node.js 22.19+ for Web controls, and a VoiceControl server or [hosted adapter](model_serving/voice_control/HOSTED.md) for live sessions |
-| AmphionLive-1.0 server | GPU server, reached over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel) | Linux, an NVIDIA GPU accessible to PyTorch, and [enough free VRAM for the chosen settings](model_serving/README.md#choose-settings-for-your-gpu) |
-| Cloud realtime API (optional) | The provider's servers | An account and API key with that provider |
-
 Details: [architecture overview](docs/architecture/overview.md).
 
 ## Documentation

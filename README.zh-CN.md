@@ -207,15 +207,6 @@ pnpm audio:package          # 为本机构建音频引擎
 - **交互框架**（[`harness/`](harness/)）包含编程智能体插件、Rust 音频引擎、浏览器客户端、本机配置页和 macOS 应用。
 - **模型服务**（[`model_serving/`](model_serving/)）支持 AmphionLive-1.0 和 [AmphionLive-VoiceControl-9B](model_serving/voice_control/README.md)。可以通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接远程 GPU 进行推理。
 
-| 组件 | 运行位置 | 需要 |
-| --- | --- | --- |
-| 编程智能体（Claude Code、Codex CLI、Pi 或 DSH） | 你的电脑 | 智能体本身，以及它自己的模型和账号 |
-| AmphionLive 插件和音频引擎 | 你的电脑：Linux x64、macOS arm64，或 Windows x64（DSH；Windows 终端智能体用 WSL 2） | Node.js 22.19+、pnpm；构建音频引擎需要 Rust |
-| 浏览器客户端和本机配置页 | 你的电脑 | Node.js 和浏览器 |
-| [桌面端语音控制](docs/architecture/desktop.md) | 你的 Mac | macOS 14+，网页控制台需要 Node.js 22.19+，实时对话需要 VoiceControl 服务或[托管模型适配器](model_serving/voice_control/HOSTED.md) |
-| AmphionLive-1.0 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 PyTorch 能识别的 NVIDIA GPU，按[所选配置](model_serving/README.md#choose-settings-for-your-gpu)预留空闲显存 |
-| 云端 Realtime 接口（可选） | 服务商的服务器 | 该服务商的账号和 API Key |
-
 更多细节见[架构总览](docs/architecture/overview.md)。
 
 ## 文档
