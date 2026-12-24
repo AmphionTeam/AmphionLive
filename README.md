@@ -10,6 +10,7 @@
 <!-- [![Discord | Amphion][discord-shield]][discord-link] -->
 
 [<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
+[<img src="https://img.shields.io/badge/AmphionTeam-000000?style=flat-square&amp;logo=x&amp;logoColor=white" width="123" height="23" alt="AmphionTeam on X">][x-link]
 
 **Open Source, Open Mic. Talk Freely, Run Locally.**
 
@@ -264,6 +265,7 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [discord-shield]: https://img.shields.io/badge/Discord-Amphion-5865F2?style=flat-square&labelColor=000000&logo=discord&logoColor=white
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [live-link]: https://amphionlive.github.io/
+[x-link]: https://x.com/realamphion
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex
