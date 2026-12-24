@@ -51,7 +51,7 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 > 模型可能听错指令，建议保留**手动批准**，执行前逐项确认。
 > 在其他应用或场景中使用时，可能需要自行[调整提示词](docs/get-started/hosts/desktop.md#customize-the-prompt)。
 
-- **2026-12-09** 我们的 [AmphionLive 技术报告][report-link]已在 arXiv 发布。报告介绍了 EmiliaDuplex 数据集、全双工模型的训练与评测，以及语音智能体如何在对话过程中将任务交给后端智能体。
+- **2026-12-09** 我们的 [AmphionLive 技术报告][report-link]已在 arXiv 发布。报告介绍了 [EmiliaDuplex](https://emiliaduplex.github.io/) 数据集、全双工模型的训练与评测，以及语音智能体如何在对话过程中将任务交给后端智能体。
   我们也改进了[在线演示][live-link]的体验。
 - **2026-12** AmphionLive-1.0 在 Hugging Face 发布，共四个尺寸：[9B][model-9b]、[4B][model-4b]、[1.7B][model-1.7b]、[0.6B][model-0.6b]。请打开下方视频的声音，听听演示中的对话。
 
