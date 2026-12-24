@@ -174,6 +174,10 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 | A private AmphionLive server | Ask your server administrator for the WebSocket address and any required key. | [Connect in AmphionLive Web](docs/get-started/hosts/web.md#connect-a-model) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
+For concurrent AmphionLive-1.0 9B BF16 calls on one NVIDIA GPU, see the
+[Trio Engine setup guide](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)
+and [single-A100 results](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream).
+
 **3. Start talking.**
 
 | Integration | Set up once | Start and stop voice |

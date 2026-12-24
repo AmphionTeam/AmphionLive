@@ -160,6 +160,9 @@ pnpm audio:package          # 为本机构建音频引擎
 | 私有 AmphionLive 服务 | 向服务管理员获取 WebSocket 地址和所需的密钥。 | [在本机网页端连接](docs/get-started/hosts/web.md#connect-a-model) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
 
+要在单张 NVIDIA GPU 上用 AmphionLive-1.0 9B BF16 同时处理多路通话，可参考
+[Trio Engine 部署指南](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)和[单卡 A100 实测结果](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream)。
+
 **3. 开始对话。**
 
 | 集成方式 | 一次性设置 | 开始 / 结束语音 |
