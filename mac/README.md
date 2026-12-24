@@ -214,9 +214,10 @@ python mac/export_hf_mlx.py --preset 4b \
 python mac/convert.py <EXPORTED_BUNDLE_DIR> <OUT_MLX_DIR> --bits 4
 ```
 
-Use `--checkpoint-dir /path/to/checkpoint` for local weights. To rebuild Dots voice
-conditioning from scratch, install PyTorch + audio deps and the
-[SGLang reference](../docs/models/amphionlive1/sglang-omni.md), or reuse a released Talker.
+Use `--checkpoint-dir /path/to/checkpoint` for local weights. With `mac/export_hf_mlx.py`,
+pass `--reuse-from /path/to/mlx-bundle` to reuse the encoder and Talker from a released
+MLX bundle. Rebuilding Dots voice conditioning from scratch requires PyTorch, audio
+dependencies and the `sglang_omni.models.amphionlive.dots_native` reference modules.
 
 </details>
 

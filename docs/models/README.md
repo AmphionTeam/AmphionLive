@@ -29,13 +29,12 @@ AmphionLive-1.0 listens while it speaks. Use `amphionlive-1` to delegate coding 
 or the [browser client](../get-started/hosts/web.md#run-it) for voice Q&A.
 Choose a [released checkpoint](../../README.md#models)
 and run the native server on a GPU or use an [MLX bundle on Apple silicon](../../mac/README.md#quick-start).
-The [SGLang-Omni exporter](amphionlive1/sglang-omni.md) takes native training checkpoints.
 
 | Read | For |
 | --- | --- |
 | [model_serving/README.md](../../model_serving/README.md) | Serving it: GPU node, environment, checkpoint and base models, server settings, tunnel, connecting a host, recordings, troubleshooting |
 | [amphionlive1/batched-engine.md](amphionlive1/batched-engine.md) | The batched server: several calls on one GPU, scheduling, hot swap, draining |
-| [amphionlive1/sglang-omni.md](amphionlive1/sglang-omni.md) | Serving AmphionLive-1.0 on SGLang-Omni (9B, 4B, and 1.7B) |
+| [SGLang-Omni cookbook](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) | Serve AmphionLive-1.0 over `/v1/realtime` |
 | [amphionlive1/long-session.md](amphionlive1/long-session.md) | Calls longer than the context: user captions and in-place continuation |
 | [amphionlive1/conversation-runtime.md](amphionlive1/conversation-runtime.md) | Server-side conversation handling: waiting lines, silence recovery, presenting results |
 | [architecture/frontends.md](../architecture/frontends.md#the-amphionlive-1-runtime) | The harness side: the 80 ms frame protocol and the trained contract |

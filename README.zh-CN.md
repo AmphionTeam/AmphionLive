@@ -13,7 +13,7 @@
 
 **Open Source, Open Mic. Talk Freely, Run Locally.**
 
-一款开源的全双工语音交互智能体。它边说边听，你可以随时打断、调整方向或打字补充。它可以聊天、调用工具，像 [SkyDive](https://openai.com/zh-Hans-CN/index/meet-skydive/) 一样操作图形界面，也能把任务交给 DeepSeek Harness、Claude Code、Pi 和 Codex CLI。模型、数据和 Harness 全部开源。
+一款开源的全双工语音交互智能体。它边说边听，你可以随时打断、调整方向或打字补充。它可以聊天、调用工具、操作图形界面，也能把任务交给 DeepSeek Harness、Claude Code、Pi 和 Codex CLI。模型、数据和 Harness 全部开源。
 
 <!--
 AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
@@ -30,6 +30,8 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 -->
 
 ## 动态
+
+- **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html)（1.7B、4B、9B）和 [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)（9B）现已原生支持 **AmphionLive-1.0** 的高速全双工语音推理。
 
 - **2026-12-16** 受 [SkyDive](https://openai.com/zh-Hans-CN/index/meet-skydive/) 和 OpenSkydive 等开源项目启发，我们推出了 **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** 和 [macOS 桌面端研究演示](docs/get-started/hosts/desktop.md)。
   在一次“打开 GitHub”的测试中，从说完指令到收到完整的工具调用只用了约 [**0.7 秒**](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison)。[图解工作原理](docs/architecture/desktop.md)
@@ -155,13 +157,13 @@ pnpm audio:package          # 为本机构建音频引擎
 | 方式 | 需要 | 指南 |
 | --- | --- | --- |
 | AmphionLive-1.0，使用 FourHz 免费 API | 在[在线演示][live-link]领取免费密钥，无需自备 GPU。 | [分步配置免费 API](docs/get-started/fourhz.md) |
-| AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。单路通话，空闲 16 GiB 可从 1.7B + NF4 Talker 起步，32 GiB 可选 9B BF16。空闲 24 GiB 时，使用 AmphionLive 的 SGLang-Omni 集成可选预量化的 9B FP8 Thinker（A100 实测峰值 22.83 GiB）。使用原生服务可选 4B BF16（19.9 GiB）。 | [按显存选配置，含 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [部署指南](model_serving/README.md#quick-start) |
+| AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。单路通话时，空闲显存 16 GiB 可选 1.7B + NF4 Talker，24 GiB 可选 4B BF16，32 GiB 可选 9B BF16。 | [按空闲显存选配置](model_serving/README.md#choose-settings-for-your-gpu) · [部署指南](model_serving/README.md#quick-start) |
 | AmphionLive-1.0，跑在你的 Mac 上 | Apple Silicon、macOS 14+、至少 16 GB 统一内存。推荐使用 9B 搭配 Kokoro。 | [Mac](mac/README.md) |
 | 私有 AmphionLive 服务 | 向服务管理员获取 WebSocket 地址和所需的密钥。 | [在本机网页端连接](docs/get-started/hosts/web.md#connect-a-model) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
 
-要在单张 NVIDIA GPU 上用 AmphionLive-1.0 9B BF16 同时处理多路通话，可参考
-[Trio Engine 部署指南](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)和[单卡 A100 实测结果](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream)。
+- [SGLang-Omni 部署指南](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) — 通过 `/v1/realtime` 提供 1.7B、4B、9B 或 9B FP8 推理服务。
+- [Trio Engine 部署指南](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md) — 在单张 NVIDIA GPU 上用 9B BF16 同时处理多路通话。[单卡 A100 实测结果](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream)
 
 **3. 开始对话。**
 
@@ -188,7 +190,7 @@ pnpm audio:package          # 为本机构建音频引擎
 | [AmphionLive-1.0-0.6B][model-0.6b] | [Colab](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) | Qwen3-0.6B | 尚未验证 | 仅 GPU | 模型规模与消融研究 |
 
 - **VoiceControl** 演示使用 BF16 权重。显存取自单卡 A100 [语音回放测试](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison)的最高采样值，每 0.5 秒采样一次。另有 [FP8 权重][vc-fp8]。
-- **AmphionLive-1.0** 的两项显存数值分别对应 BF16 和 NF4 Talker。我们在一张 80 GB A100 上记录了从启动服务到完成一次流式语音回复的显存峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。[9B FP8 的 22.83 GiB 峰值](docs/models/amphionlive1/sglang-omni.md#single-gpu-9b-fp8) 来自单独的 SGLang-Omni 单路通话测试。表中未列出原生服务的 FP16 或 FP8 数据。[按空闲显存选配置，含 FP8 选项](model_serving/README.md#choose-settings-for-your-gpu)
+- **AmphionLive-1.0** 的两项显存数值分别对应 BF16 和 NF4 Talker。我们在一张 80 GB A100 上记录了从启动服务到完成一次流式语音回复的显存峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。表中未列出原生服务的 FP16 或 FP8 数据。[按空闲显存选配置](model_serving/README.md#choose-settings-for-your-gpu)
 - **Mac** 上的三个 AmphionLive-1.0 MLX 版本均默认使用 Kokoro 合成语音。表中为 24 GB M4 上短回复的 MLX 峰值内存。使用 9B 生成一段 84 秒的长回复时，整个进程的内存占用峰值约为 11.1 GiB。安装及离线下载步骤见 [Mac 快速上手](mac/README.md#quick-start)。
 - **AmphionLive-1.0 的四个尺寸**共用 [AmphionLive-1.0-Talker][talker-link]。编程插件通过 `amphionlive-1` 将任务委派给你的智能体。只想语音问答时，请使用[网页端](docs/get-started/hosts/web.md#run-it)。
 

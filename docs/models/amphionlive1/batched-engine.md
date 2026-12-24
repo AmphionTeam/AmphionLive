@@ -80,7 +80,7 @@ Startup takes ~3–4 minutes on H20 (Thinker load ~80 s, graph capture ~25–35 
 | `--batched-dit` | off | Requires `--batched-dots`: batches DiT ODE and patch encoder across rows (see below). |
 | `--dit-rows` | `8` | Batched DiT pool rows (~1.07 GB/row at `--dit-patches 128`); overflow replies fall back to per-row dots. |
 | `--dit-patches` | `128` | Patches per DiT pool row (160 ms each); longer replies hand off to per-row dots at patch 129. |
-| `--ode-steps` | `10` | Euler ODE steps per dots patch. Keep `10` in production ([quality note](sglang-omni.md#keep-ode_steps10)). |
+| `--ode-steps` | `10` | Euler ODE steps per dots patch. Keep `10` in production for audio quality. |
 | `--coalesce-ms` | `12` | Max wait after the first ready frame before launching a Thinker step. |
 | `--prefill-chunk` | `256` | Max prefill slots processed per engine loop iteration. |
 

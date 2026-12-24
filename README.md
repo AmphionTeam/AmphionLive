@@ -13,7 +13,7 @@
 
 **Open Source, Open Mic. Talk Freely, Run Locally.**
 
-An open-source full-duplex voice interaction agent—it listens while it speaks, so you can interrupt, steer, or type mid-sentence while it chats, calls tools, controls the GUI like [SkyDive](https://openai.com/index/meet-skydive/), or delegates tasks to DeepSeek Harness, Claude Code, Pi, and Codex CLI. Open models, data, and harness.
+An open-source full-duplex voice interaction agent—it listens while it speaks, so you can interrupt, steer, or type mid-sentence while it chats, calls tools, controls the GUI, or delegates tasks to DeepSeek Harness, Claude Code, Pi, and Codex CLI. Open models, data, and harness.
 
 <!--
 Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation. 
@@ -36,6 +36,8 @@ AmphionLive is an open stack for full-duplex voice agents:
 -->
 
 ## News
+
+- **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) (1.7B, 4B, 9B) and [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md) (9B) now offer first-party support for fast, full-duplex voice inference with **AmphionLive-1.0**.
 
 - **2026-12-16** Inspired by [SkyDive](https://openai.com/index/meet-skydive/) and open-source projects like OpenSkydive, we built **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** and [AmphionLive for macOS Desktop](docs/get-started/hosts/desktop.md).
   Latency from the end of a request to a complete tool call was as low as **0.7s**. [Setup guide](docs/get-started/hosts/desktop.md) · [How it works](docs/architecture/desktop.md)
@@ -169,14 +171,13 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 | Option | What you need | Guide |
 | --- | --- | --- |
 | AmphionLive-1.0 via the free FourHz API | A free key from the [live demo][live-link]. No GPU required. | [Set up the free API step by step](docs/get-started/fourhz.md) |
-| AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free or 9B BF16 at 32 GiB. At 24 GiB, use the prequantized 9B FP8 Thinker with the AmphionLive SGLang-Omni integration (22.83 GiB peak on A100), or 4B BF16 on the native server (19.9 GiB). | [Settings by free VRAM, including 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
+| AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free, 4B BF16 at 24 GiB or 9B BF16 at 32 GiB. | [Settings by free VRAM](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
 | AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+, 16 GB or more. We recommend 9B with Kokoro. | [Mac](mac/README.md) |
 | A private AmphionLive server | Ask your server administrator for the WebSocket address and any required key. | [Connect in AmphionLive Web](docs/get-started/hosts/web.md#connect-a-model) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
-For concurrent AmphionLive-1.0 9B BF16 calls on one NVIDIA GPU, see the
-[Trio Engine setup guide](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)
-and [single-A100 results](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream).
+- [SGLang-Omni cookbook](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) — Serve 1.7B, 4B, 9B or 9B FP8 over `/v1/realtime`.
+- [Trio Engine cookbook](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md) — Run concurrent 9B BF16 calls on one NVIDIA GPU. [Single-A100 results](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream)
 
 **3. Start talking.**
 

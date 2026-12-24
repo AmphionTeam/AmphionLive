@@ -37,7 +37,7 @@ the same pull request.
 | [../mac/README.md](../mac/README.md) | Running AmphionLive-1.0 offline on Apple Silicon with MLX |
 | [../model_serving/voice_control/README.md](../model_serving/voice_control/README.md) | AmphionLive-VoiceControl-9B for Desktop, checkpoint requirements and tool protocol |
 | [models/amphionlive1/batched-engine.md](models/amphionlive1/batched-engine.md) | Several calls on one GPU: the batched engine, hot swap, draining |
-| [models/amphionlive1/sglang-omni.md](models/amphionlive1/sglang-omni.md) | Serving AmphionLive-1.0 on SGLang-Omni (9B, 4B, 1.7B) |
+| [SGLang-Omni cookbook](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) | Serve AmphionLive-1.0 over `/v1/realtime` |
 | [models/amphionlive1/long-session.md](models/amphionlive1/long-session.md) | Calls longer than the context: captions and continuation |
 | [models/amphionlive1/conversation-runtime.md](models/amphionlive1/conversation-runtime.md) | Server-side conversation handling |
 
