@@ -50,7 +50,7 @@ AmphionLive is an open stack for full-duplex voice agents:
 
   </details>
 
-- **2026-12-16** Inspired by SkyDive and open-source projects like OpenSkydive, we built **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** and [AmphionLive for macOS Desktop](docs/get-started/hosts/desktop.md).
+- **2026-12-16** Inspired by SkyDive and open-source projects like OpenSkydive, we built **AmphionLive-VoiceControl-9B** and AmphionLive for macOS Desktop.
   Latency from the end of a request to a complete tool call was as low as **0.7s**. [Setup guide](docs/get-started/hosts/desktop.md) · [How it works](docs/architecture/desktop.md)
 
   <details>
@@ -60,7 +60,7 @@ AmphionLive is an open stack for full-duplex voice agents:
 
   </details>
 
-- **2026-12-09** Our [AmphionLive technical report][report-link] is now on arXiv. It describes the [EmiliaDuplex](https://emiliaduplex.github.io/) dataset,
+- **2026-12-09** Our [AmphionLive technical report][report-link] is now on arXiv. It describes the EmiliaDuplex dataset,
   how we train and evaluate the full-duplex models, and how the voice agent delegates tasks while you speak.
   We also improved the experience of our [live demo][live-link].
 - **2026-12** AmphionLive-1.0 is out on Hugging Face in four sizes: [9B][model-9b], [4B][model-4b], [1.7B][model-1.7b]
