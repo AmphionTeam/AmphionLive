@@ -50,7 +50,7 @@ AmphionLive is an open stack for full-duplex voice agents:
 
   </details>
 
-- **2026-12-16** Inspired by [SkyDive](https://openai.com/index/meet-skydive/) and open-source projects like OpenSkydive, we built **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** and [AmphionLive for macOS Desktop](docs/get-started/hosts/desktop.md).
+- **2026-12-16** Inspired by SkyDive and open-source projects like OpenSkydive, we built **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** and [AmphionLive for macOS Desktop](docs/get-started/hosts/desktop.md).
   Latency from the end of a request to a complete tool call was as low as **0.7s**. [Setup guide](docs/get-started/hosts/desktop.md) · [How it works](docs/architecture/desktop.md)
 
   <details>
