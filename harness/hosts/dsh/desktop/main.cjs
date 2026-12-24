@@ -2,9 +2,11 @@
 const {app, BrowserWindow, ipcMain, Menu, Tray, dialog, nativeImage, screen, shell} = require('electron');
 const {join} = require('node:path');
 const {homedir} = require('node:os');
-const {visiblePosition, loadPosition, savePosition} = require('./position.cjs');
-const positionFile = join(homedir(), '.dsh', 'amphionlive-desktop', 'position.json');
-const legacyPositionFile = join(homedir(), '.dsh', 'livecode-desktop', 'position.json');
+const {watchFile, unwatchFile} = require('node:fs');
+const {visiblePosition, loadPosition, savePosition, positionFiles} = require('./position.cjs');
+// The host passes a folder under its DSH_HOME (desktop.ts), so apps on DSH keep separate pets.
+const {dir: dataDir, file: positionFile, fallbacks: legacyPositionFiles} =
+  positionFiles(process.env.AMPHIONLIVE_DESKTOP_DATA_DIR, homedir());
 const {voiceActions, primaryVoiceAction, PetGesture, errorDialogPlan} = require('./interactions.cjs');
 const {PetSpeech, bubbleBounds} = require('./bubble.cjs');
 const speech = new PetSpeech();
@@ -17,12 +19,14 @@ let ready = false;
 // The host keeps the choice, so a helper restart does not bring the pet back.
 const petHidden = () => view?.petHidden === true;
 let tray;
-// The host resolves the interface language and passes it here (desktop.ts); messages.mjs loads when the app is ready.
-const language = process.env.AMPHIONLIVE_LANGUAGE;
+let interfaceLanguage = process.env.AMPHIONLIVE_LANGUAGE;
+let language;
 let t;
-// Not "Electron": the name macOS and Windows show for the helper, and its own Chromium data
-// folder instead of the one every unnamed Electron app shares. It must be set before ready.
+// Not "Electron": the name macOS and Windows show for the helper. It must be set before ready.
 app.setName('AmphionLive');
+// Its Chromium data beside its position, not the "Electron" folder every unnamed Electron app
+// shares, nor one shared by the pets of two apps on DSH. Also before ready.
+app.setPath('userData', join(dataDir, 'electron'));
 function publish() {
   const nextPresentation = view?.externalSurface ? 'external' : view?.uiMode ?? 'pet';
   if (ready && nextPresentation !== presentation) {
@@ -44,8 +48,8 @@ function publish() {
   const primary = primaryVoiceAction(view, pendingAction(), t);
   const state = view ? {...view, controlPending: commands.size > 0,
     primaryLabel: primary?.label ?? t('menu.pending'), primaryEnabled: primary !== null} : null;
-  if (pet && !pet.isDestroyed()) pet.webContents.send('voice-state', state);
-  if (details && !details.isDestroyed()) details.webContents.send('voice-state', state);
+  if (pet && !pet.isDestroyed()) pet.webContents.send('voice-state', state, language);
+  if (details && !details.isDestroyed()) details.webContents.send('voice-state', state, language);
   syncBubble();
 }
 const origin = process.env.AMPHIONLIVE_DESKTOP_ORIGIN;
@@ -98,7 +102,12 @@ async function request(path, body, options = {}) {
     signal: AbortSignal.timeout(timeoutMs),
   });
   const value = await response.json();
-  if (!response.ok) throw new Error(value.error);
+  if (!response.ok) {
+    // 409: the host refused the action and says why; anything else is a failure.
+    const error = new Error(value?.error ?? `AmphionLive bridge answered ${response.status}`);
+    if (response.status === 409 && value?.refused === true) error.refused = true;
+    throw error;
+  }
   return value;
 }
 // The pet's face, cut from its idle video (assets/pet, LICENSE.dsh-pet): the window, taskbar
@@ -236,7 +245,13 @@ function placePet(position) {
   return safe;
 }
 function loadSaved() {
-  try { return loadPosition(positionFile) ?? loadPosition(legacyPositionFile); }
+  try {
+    for (const file of [positionFile, ...legacyPositionFiles]) {
+      const position = loadPosition(file);
+      if (position) return position;
+    }
+    return undefined;
+  }
   catch (error) { report(error); return undefined; }
 }
 function rememberPosition() {
@@ -244,8 +259,40 @@ function rememberPosition() {
   catch (error) { report(error); }
 }
 app.whenReady().then(async () => {
-  const {petMessages} = await import('./messages.mjs');
+  const {petLanguage, petMessages} = await import('./messages.mjs');
+  language = petLanguage(interfaceLanguage);
   t = petMessages(language);
+  // Re-read settings after changes in DSH too. Keep config I/O off the 150 ms state poll.
+  let watchedPath;
+  let revision = 0;
+  const refreshLanguage = () => readConfig().catch(() => undefined);
+  function applyConfig(config) {
+    if (!config || shuttingDown) return;
+    revision++;
+    if (config.configPath && watchedPath !== config.configPath) {
+      if (watchedPath) unwatchFile(watchedPath, refreshLanguage);
+      watchedPath = config.configPath;
+      watchFile(watchedPath, {persistent: false, interval: 1000}, refreshLanguage);
+    }
+    interfaceLanguage = config.interfaceLanguage ?? interfaceLanguage;
+    const next = petLanguage(config.promptLanguage || interfaceLanguage);
+    if (next === language) return;
+    language = next;
+    t = petMessages(language);
+    tray?.setToolTip(t('tray.tooltip'));
+    if (details && !details.isDestroyed()) details.setTitle(t('window.details'));
+    publish();
+  }
+  async function readConfig() {
+    const current = ++revision;
+    const {config} = await request('/config');
+    if (current === revision) applyConfig(config);
+    return config;
+  }
+  app.once('before-quit', () => {
+    if (watchedPath) unwatchFile(watchedPath, refreshLanguage);
+  });
+  void refreshLanguage();
   app.dock?.hide();
   // Its own taskbar group on Windows, not Electron's.
   if (process.platform === 'win32') app.setAppUserModelId('com.amphionteam.amphionlive.desktop');
@@ -295,15 +342,19 @@ app.whenReady().then(async () => {
   };
   ipcMain.handle('voice-config-get', async event => {
     requireDetails(event);
-    return (await request('/config')).config;
+    return readConfig();
   });
   ipcMain.handle('voice-config-save', async (event, patch) => {
     requireDetails(event);
-    return (await request('/config', patch ?? {})).config;
+    const {config} = await request('/config', patch ?? {});
+    applyConfig(config);
+    return config;
   });
   ipcMain.handle('voice-config-invite', async (event, body) => {
     requireDetails(event);
-    return request('/config/invite', body ?? {});
+    const result = await request('/config/invite', body ?? {});
+    applyConfig(result.config);
+    return result;
   });
   ipcMain.handle('voice-config-probe', async event => {
     requireDetails(event);
@@ -315,7 +366,9 @@ app.whenReady().then(async () => {
   });
   ipcMain.handle('voice-config-logout', async event => {
     requireDetails(event);
-    return (await request('/config/logout', {}, {method: 'POST', timeoutMs: 15000})).config;
+    const {config} = await request('/config/logout', {}, {method: 'POST', timeoutMs: 15000});
+    applyConfig(config);
+    return config;
   });
   ipcMain.on('voice-open-portal', event => {
     if (event.sender !== details?.webContents) return;

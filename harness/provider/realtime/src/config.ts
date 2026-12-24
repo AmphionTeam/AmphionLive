@@ -7,6 +7,7 @@ import type {RealtimeApiOptions} from './options.js';
 export type {RealtimeApiOptions} from './options.js';
 import {
   BUILTIN_FRONTENDS,
+  FRONTEND_DEFAULT_VOICES,
   FRONTEND_MODEL_NAMES,
   KEYLESS_FRONTENDS,
   PROTOCOLS,
@@ -302,7 +303,11 @@ export function resolveFrontendConfig(
       amphionLiveEnv('AMPHIONLIVE_REALTIME_MODEL', env) ??
       FRONTEND_MODEL_NAMES[frontend.provider ?? ''] ??
       'gpt-realtime-2.1-mini',
-    voice: frontend.voice ?? amphionLiveEnv('AMPHIONLIVE_REALTIME_VOICE', env) ?? 'marin',
+    voice:
+      frontend.voice ??
+      amphionLiveEnv('AMPHIONLIVE_REALTIME_VOICE', env) ??
+      FRONTEND_DEFAULT_VOICES[overrides.provider ?? frontend.provider ?? ''] ??
+      'marin',
     outputSampleRate: frontend.outputSampleRate,
     transcriptionModel: frontend.transcriptionModel ?? 'gpt-4o-mini-transcribe',
     safetyIdentifier:

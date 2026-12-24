@@ -72,7 +72,11 @@ export const en = {
   'settings.field.model': 'Model ID',
   'settings.field.voice': 'Voice',
   'settings.field.voiceDefault': 'Server default',
-  'settings.field.promptLanguage': 'Prompt language',
+  'settings.field.promptLanguage': 'Prompt and pet language',
+  'settings.field.chinese': 'Chinese',
+  'settings.field.english': 'English',
+  'settings.providerInvalid':
+    'This voice model is no longer supported. Select a model and save your changes.',
   'settings.field.promptLanguageAuto': 'Auto',
   'settings.field.protocol': 'Protocol',
   'settings.field.transport': 'Transport',
@@ -106,6 +110,8 @@ export const en = {
   'settings.saveBtn': 'Save changes',
   'settings.saving': 'Saving…',
   'settings.saved': 'Saved. Changes apply from the next voice session.',
+  'settings.configInvalid':
+    'The saved voice model can no longer be used ({error}). Choose a voice model and save, or activate an invite code, to replace it.',
   'settings.configPath': 'Config file: {path}',
 } as const;
 
@@ -179,7 +185,10 @@ export const zh = {
   'settings.field.model': '模型名称（Model ID）',
   'settings.field.voice': '音色',
   'settings.field.voiceDefault': '服务端默认',
-  'settings.field.promptLanguage': '提示词语言',
+  'settings.field.promptLanguage': '提示词和桌宠语言',
+  'settings.field.chinese': '中文',
+  'settings.field.english': '英文',
+  'settings.providerInvalid': '当前语音模型已不再支持。请重新选择模型并保存。',
   'settings.field.promptLanguageAuto': '自动',
   'settings.field.protocol': '协议',
   'settings.field.transport': '传输方式',
@@ -212,5 +221,7 @@ export const zh = {
   'settings.saveBtn': '保存配置',
   'settings.saving': '保存中…',
   'settings.saved': '已保存，将在下次开启语音会话时生效。',
+  'settings.configInvalid':
+    '已保存的语音模型配置无法使用（{error}）。选择一个语音模型并保存，或用邀请码激活，即可替换。',
   'settings.configPath': '配置文件：{path}',
 } as const;

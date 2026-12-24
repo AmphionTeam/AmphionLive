@@ -257,6 +257,14 @@ export async function stagePlugin(id, out) {
     await mkdir(dirname(join(target, path)), {recursive: true});
     await cp(join(sourceRoot, from), join(target, path), {recursive: true});
   }
+  if (id === 'dsh') {
+    // DSH loads the web client by the id it registers, which must be the published package name.
+    const client = join(target, 'lib/client.js');
+    const text = await readFile(client, 'utf8');
+    const registered = `\tid: ${JSON.stringify(source.name)},`;
+    assert.ok(text.includes(registered), `${plugin.dir}/lib/client.js does not register ${source.name}`);
+    await writeFile(client, text.replace(registered, `\tid: ${JSON.stringify(plugin.name)},`));
+  }
   if (id === 'claude') {
     const pluginManifest = join(target, '.claude-plugin/plugin.json');
     await writeJson(pluginManifest, {...(await readJson(pluginManifest)), version: source.version});

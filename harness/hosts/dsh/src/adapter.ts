@@ -20,7 +20,11 @@ import type {
   TaskId,
   TranscriptEntry,
 } from '@amphionlive/core';
-import {voiceDelegationPrompt} from '@amphionlive/core/voice-delegation';
+import {
+  voiceDelegationParts,
+  voiceDelegationPrompt,
+  type VoiceDelegationParts,
+} from '@amphionlive/core/voice-delegation';
 import type {Context} from '@deepseek-ai/cordis';
 import {CODEX_SIGN_IN_COMMAND, readCodexCliCredential} from '@amphionlive/core/codex-auth';
 import type {
@@ -31,6 +35,7 @@ import type {
   DshApprovalRequestEvent,
   DshCommandRuntime,
   DshContentBlock,
+  DshEventDataMap,
   DshSession,
   DshUserMessage,
 } from './dsh-types.js';
@@ -56,6 +61,10 @@ export const VOICE_AGENT_GUIDANCE = `AmphionLive voice session: the user is talk
 - Open your final reply with a one- or two-sentence plain-language summary that works when heard. Keep code, paths, and logs below it, only where they help.
 - Ask any clarifying question in ordinary assistant text.`;
 
+// The voice assistant may have spoken before the DSH turn even started.
+const MAC_VOICE_GUIDANCE =
+  'For an explicit voice request to open a local app or folder on this Mac, use the available DSH tools and follow the current permission policy. For example, use /usr/bin/open -a Calendar to launch Calendar, or /usr/bin/open with a verified, quoted directory path to show it in Finder. Ask which folder if ambiguous. Treat the spoken reply as background. Only report success after checking the tool result, and tell the user if DSH needs their approval.';
+
 /** How long an interrupt waits for the aborted turn to stop before failing the task. */
 const INTERRUPT_GIVE_UP_MS = 30_000;
 const APPROVAL_VOICE_TIMEOUT_MS = 60_000;
@@ -65,6 +74,16 @@ const TRANSCRIPT_SOURCE = {
   form: 'notice',
   summary: 'Voice transcript',
 };
+/**
+ * The voice call transcript a delegation is based on. DSH shows a message with a source other
+ * than `user` as a collapsed context row, so the chat shows the user's request alone while the
+ * agent still reads the call around it, just before the request.
+ */
+const VOICE_CONTEXT_SOURCE = {
+  kind: 'amphionlive-voice-context',
+  form: 'notice',
+  summary: 'Voice call context',
+};
 /** User-message sources that are the conversation itself, not context DSH injects. */
 const CONTEXT_SOURCES = new Set(['user', TRANSCRIPT_SOURCE.kind]);
 
@@ -73,7 +92,10 @@ type ApprovalOutcome = 'allowed-once' | 'rejected' | 'handed-off';
 /** A running task being aborted so new instructions can replace its current step. */
 interface Interrupt {
   taskId: TaskId;
+  /** Each submission's whole prompt (call context and request in one message). */
   texts: string[];
+  /** The same submissions split for a context row; queued that way when the agent is idle. */
+  parts: VoiceDelegationParts[];
   timer: NodeJS.Timeout;
   settled: boolean;
   submissionIds: string[];
@@ -98,6 +120,8 @@ export class DshHarnessAdapter implements HarnessAdapter {
   private pendingTaskId: TaskId | undefined;
   /** The follow-up message that carries the pending task, until a turn admits it. */
   private pendingMessageId: string | undefined;
+  /** The call context queued just before that follow-up, if it went as its own message. */
+  private pendingContextId: string | undefined;
   /** How the approval being withdrawn was settled, for its history row. */
   private approvalOutcome: ApprovalOutcome | undefined;
   private activeTaskId: TaskId | undefined;
@@ -110,6 +134,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
     emit: event => this.emit(event),
   });
   private taskError: string | undefined;
+  private modelIssue?: 'signIn' | 'credentials';
   private readonly toolNames = new Map<string, string>();
   private interrupt: Interrupt | undefined;
   private readonly submissions = new Map<string, string[]>();
@@ -134,6 +159,11 @@ export class DshHarnessAdapter implements HarnessAdapter {
     return this.agent.session;
   }
 
+  /** Only a classified failure reaches the pet. Provider diagnostics stay in DSH. */
+  get desktopModelIssue() {
+    return this.modelIssue;
+  }
+
   /** Installs the voice guidance while the session is live; safe to skip. */
   installGuidance(): void {
     try {
@@ -143,7 +173,10 @@ export class DshHarnessAdapter implements HarnessAdapter {
       this.guidanceDisposer = systemPrompt?.section({
         name: 'amphionlive-voice',
         order: 900,
-        text: VOICE_AGENT_GUIDANCE,
+        text:
+          process.platform === 'darwin'
+            ? `${VOICE_AGENT_GUIDANCE}\n- ${MAC_VOICE_GUIDANCE}`
+            : VOICE_AGENT_GUIDANCE,
       });
     } catch {
       this.guidanceDisposer = undefined;
@@ -245,19 +278,26 @@ export class DshHarnessAdapter implements HarnessAdapter {
   async submit(input: Submission): Promise<TaskId> {
     const {text: request, mode, delegationId, origin} = input;
     const text = voiceDelegationPrompt(input);
+    const parts = voiceDelegationParts(input);
     if (this.disposed) throw new Error('Agent adapter disposed');
     if (mode !== 'new' && this.interrupt) {
       const interrupt = this.interrupt;
       interrupt.texts.push(text);
+      interrupt.parts.push(parts);
       if (delegationId) interrupt.submissionIds.push(delegationId);
       this.emitSubmission(interrupt.taskId, request, 'steer', delegationId, origin);
       return interrupt.taskId;
     }
     const current = this.pendingTaskId ?? this.activeTaskId;
     if (mode === 'steer' && current) {
-      const message = createUserMessage(text);
+      // Both wait for the same step boundary, so the context row lands just before the request.
+      const context = parts.context
+        ? createUserMessage(parts.context, VOICE_CONTEXT_SOURCE)
+        : undefined;
+      const message = createUserMessage(parts.request);
       if (delegationId) this.submissions.set(message.id, [delegationId]);
       this.emitSubmission(current, request, mode, delegationId, origin);
+      if (context) this.agent.inject(context);
       this.agent.steer(message);
       return current;
     }
@@ -265,6 +305,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
       const interrupt: Interrupt = {
         taskId: current,
         texts: [text],
+        parts: [parts],
         submissionIds: delegationId ? [delegationId] : [],
         settled: this.activeTaskId !== current,
         timer: setTimeout(
@@ -294,13 +335,42 @@ export class DshHarnessAdapter implements HarnessAdapter {
       return current;
     }
     const taskId = this.createTaskId();
-    const message = createUserMessage(text);
+    this.emitSubmission(taskId, request, 'new', delegationId, origin);
+    this.queueFollowup(taskId, [text], [parts], delegationId ? [delegationId] : []);
+    return taskId;
+  }
+
+  /**
+   * Queues a task's instructions as the agent's next turn. An idle agent with no other turn
+   * queued claims its whole next-step inbox (transcript notes included) with that turn, so the
+   * call context goes just before the request, as a context row, and the request as the user's
+   * message. Otherwise the context could reach a turn that is not this task's, so it all goes
+   * in the one message, as in the other hosts.
+   */
+  private queueFollowup(
+    taskId: TaskId,
+    texts: readonly string[],
+    parts: readonly VoiceDelegationParts[],
+    submissionIds: readonly string[]
+  ): void {
+    const contexts = parts.flatMap(part => (part.context ? [part.context] : []));
+    const inbox = this.agent.inbox;
+    const split = contexts.length > 0 && this.agent.status === 'idle' && !inbox?.nextTurn.length;
+    const context = split
+      ? createUserMessage(contexts.join('\n\n'), VOICE_CONTEXT_SOURCE)
+      : undefined;
+    // Without context of its own, a part's request is the whole of it.
+    const message = createUserMessage(
+      parts
+        .map((part, index) => (split || !part.context ? part.request : texts[index]))
+        .join('\n\n')
+    );
     this.pendingTaskId = taskId;
     this.pendingMessageId = message.id;
-    if (delegationId) this.submissions.set(message.id, [delegationId]);
-    this.emitSubmission(taskId, request, 'new', delegationId, origin);
+    this.pendingContextId = context?.id;
+    if (submissionIds.length) this.submissions.set(message.id, [...submissionIds]);
+    if (context) this.agent.inject(context);
     this.agent.followup(message);
-    return taskId;
   }
 
   private emitSubmission(
@@ -585,6 +655,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
 
   private handleTurnStart(): void {
     if (this.listeners.size === 0) return;
+    this.modelIssue = undefined;
     const taskId = this.pendingTaskId ?? this.createTaskId();
     this.clearPending();
     this.activeTaskId = taskId;
@@ -663,12 +734,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
     this.reporter.toolEnded(name, Boolean(result.message.isError || result.error), callId);
   }
 
-  private handleTurnEnd(
-    reason:
-      | {kind: 'aborted' | 'completed' | 'blocked' | 'max-tokens' | 'interrupted' | 'forked'}
-      | {kind: 'error'; error: {message: string}}
-      | undefined
-  ): void {
+  private handleTurnEnd(reason: DshEventDataMap['turn/end']['reason']): void {
     const taskId = this.activeTaskId;
     this.reporter.unwatch();
     this.completedReply = undefined;
@@ -688,6 +754,10 @@ export class DshHarnessAdapter implements HarnessAdapter {
     } else if (reason?.kind === 'blocked') {
       this.emit({type: 'task.failed', taskId, error: 'Turn was blocked'});
     } else if (reason?.kind === 'error' || this.taskError) {
+      if (reason?.kind === 'error' && this.admittedDelegations.size > 0) {
+        if (reason.error.code === 'ACCOUNT_SIGN_IN_REQUIRED') this.modelIssue = 'signIn';
+        if (reason.error.code === 'MISSING_CREDENTIAL') this.modelIssue = 'credentials';
+      }
       this.emit({
         type: 'task.failed',
         taskId,
@@ -835,11 +905,7 @@ export class DshHarnessAdapter implements HarnessAdapter {
   }
 
   private queueInterrupted(interrupt: Interrupt): void {
-    const message = createUserMessage(interrupt.texts.join('\n\n'));
-    this.pendingTaskId = interrupt.taskId;
-    this.pendingMessageId = message.id;
-    if (interrupt.submissionIds.length) this.submissions.set(message.id, interrupt.submissionIds);
-    this.agent.followup(message);
+    this.queueFollowup(interrupt.taskId, interrupt.texts, interrupt.parts, interrupt.submissionIds);
   }
 
   /** Starts the pending task inside the turn that admitted its message. */
@@ -859,13 +925,20 @@ export class DshHarnessAdapter implements HarnessAdapter {
   private clearPending(): void {
     this.pendingTaskId = undefined;
     this.pendingMessageId = undefined;
+    this.pendingContextId = undefined;
   }
 
   /** Whether the agent's queue holds nothing but the pending voice message. */
   private onlyPendingQueued(): boolean {
     const inbox = this.agent.inbox;
     const queued = [...(inbox?.nextTurn ?? []), ...(inbox?.nextStep ?? [])];
-    return queued.length > 0 && queued.every(message => message.id === this.pendingMessageId);
+    return (
+      this.pendingMessageId !== undefined &&
+      queued.some(message => message.id === this.pendingMessageId) &&
+      queued.every(
+        message => message.id === this.pendingMessageId || message.id === this.pendingContextId
+      )
+    );
   }
 
   /**

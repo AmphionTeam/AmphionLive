@@ -18,6 +18,7 @@ import {
 } from '@amphionlive/recording/export-format';
 import type {VoiceLogItem} from '@amphionlive/recording/voice-log';
 import type {DshAnyEvent, DshModelMessage, DshSession} from './dsh-types.js';
+import {dshHome} from './dsh-home.js';
 import {readExportLogs} from './export-log.js';
 import {decodeAmphionLiveNote, LIVE_NOTE_COMMAND, type AmphionLiveNote} from './notes.js';
 import {readSessionEvents} from './session-log.js';
@@ -64,9 +65,7 @@ export class NotAmphionLiveSessionError extends Error {
 
 export function defaultExportDir(): string {
   const configured = amphionLiveEnv('AMPHIONLIVE_EXPORT_DIR');
-  return configured
-    ? expandHome(configured)
-    : join(process.env.DSH_HOME ?? join(homedir(), '.dsh'), 'amphionlive-exports');
+  return configured ? expandHome(configured) : join(dshHome(), 'amphionlive-exports');
 }
 
 /**

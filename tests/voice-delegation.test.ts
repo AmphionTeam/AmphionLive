@@ -1,7 +1,11 @@
 import {describe, expect, it} from 'vitest';
 import type {Submission} from '@amphionlive/core';
 import {CodexHarnessAdapter} from '@amphionlive/host-codex-cli';
-import {formatHostedVoiceDelegation} from '../harness/core/src/voice-delegation.js';
+import {
+  formatHostedVoiceDelegation,
+  voiceDelegationParts,
+  voiceDelegationPrompt,
+} from '../harness/core/src/voice-delegation.js';
 
 const question = 'What about Saturday? Answer in English.';
 const context: NonNullable<Submission['context']> = [
@@ -30,6 +34,44 @@ describe('delegation voice context', () => {
     } finally {
       adapter.dispose();
     }
+  });
+
+  it('splits the same task into the call context and the request for a host with context rows', () => {
+    const submission = {text: question, mode: 'new' as const, context, currentUserTurn: 2};
+    const parts = voiceDelegationParts(submission);
+    expect(parts.request).toBe(question);
+    expect(parts.context).toMatch(
+      /^Voice call events \(oldest first\)[^]*Turn 3 · User[^]*\n\nThe next user message is the delegation, based on turn 3\.\n\nUse the language of turn 3/
+    );
+    expect(parts.context).not.toContain('Handle turn');
+    // The one-message prompt the other hosts send is unchanged.
+    const prompt = voiceDelegationPrompt(submission);
+    expect(prompt).toContain(
+      'Delegation · Based on turn 3\n\nHandle turn 3.\n\nUse the language of turn 3'
+    );
+    expect(voiceDelegationParts({text: '/status', mode: 'new', context})).toEqual({
+      request: '/status',
+    });
+    expect(voiceDelegationParts({text: question, mode: 'new'})).toEqual({request: question});
+    expect(voiceDelegationParts({text: 'Find trains', mode: 'steer', context}).context).toContain(
+      'The next user message is the delegation.\n\nHonor any explicit reply-language request'
+    );
+    // Pastes: the request carries them in place, the ones it does not name follow the call.
+    const earlier = 'Pasted text #1 (sent earlier in this conversation):\nnotes';
+    const pasted = voiceDelegationParts({
+      text: 'Fix (pasted text #2, below)\n\nPasted text #2:\nKeyError\n\n' + earlier,
+      mode: 'new',
+      context,
+      currentUserTurn: 2,
+      pasted: {request: 'Fix KeyError', earlier},
+    });
+    expect(pasted.request).toBe('Fix KeyError');
+    expect(pasted.context).toMatch(
+      /Use the language of turn 3[^]*\n\nPasted text #1 \(sent earlier/
+    );
+    expect(
+      voiceDelegationParts({text: 'x', mode: 'new', pasted: {request: 'Fix KeyError', earlier}})
+    ).toEqual({context: earlier, request: 'Fix KeyError'});
   });
 
   it('uses the same format in the hosted worker and retains a paraphrased task', () => {

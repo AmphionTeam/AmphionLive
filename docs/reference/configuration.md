@@ -103,7 +103,9 @@ Claude Code and Codex CLI read it again at each `/live` action, so a change appl
 next one without a restart; text a host registers when it loads (the `/live` command
 description, Pi's shortcut names) follows the language at that moment. The browser client
 has its own **Language** switch in its header. Local setup writes this key for the other
-hosts. Product names, commands, config keys and voice names are never translated.
+hosts. The DSH pet uses this setting when **Prompt and pet language** is **Auto**. Choosing
+English or Chinese there also sets the pet and voice window language on save.
+Product names, commands, config keys and voice names are never translated.
 
 ### `frontend`
 
@@ -121,7 +123,7 @@ Without a `frontend` section, plugins use AmphionLive-1.0 at `ws://127.0.0.1:876
 | `authHeader` | `bearer` or `api-key` | `bearer` | `bearer` sends `Authorization: Bearer <key>`; `api-key` an `api-key: <key>` header, as direct Azure access expects. AmphionLive-1.0 always uses Bearer when a key is set. Endpoint field |
 | `deployment` | string | unset | Azure only (`azure-openai-realtime`): sent in place of `model`, as the session's model and the `?model=` value |
 | `model` | string | `$AMPHIONLIVE_REALTIME_MODEL`, then `AmphionLive-1.0` for either local frontend ID or `gpt-realtime-2.1-mini` for `openai-realtime` | Local servers select their own model. This setting only changes its label in status and logs for local sessions. |
-| `voice` | string | `$AMPHIONLIVE_REALTIME_VOICE`, else `marin` | Output voice. AmphionLive-1.0 knows `serena`, `vivian`, `sohee`, `ono_anna` and `ryan`; any other name gets the server's default voice |
+| `voice` | string | `$AMPHIONLIVE_REALTIME_VOICE`, else `default` for AmphionLive-1.0 and `marin` for the others | Output voice. AmphionLive-1.0 knows `serena`, `vivian`, `sohee`, `ono_anna` and `ryan`; `default` and any other name get the server's default voice |
 | `outputSampleRate` | positive integer, Hz | The frontend's own rate: `24000` for OpenAI and Qwen, `48000` for AmphionLive-1.0 | Playout rate for raw PCM transports. Set it only when the model returns another rate: a wrong value plays audio at the wrong speed |
 | `transcriptionModel` | string | `gpt-4o-mini-transcribe` | Input transcription in OpenAI and Azure sessions; Qwen does not use it |
 | `safetyIdentifier` | string | `$AMPHIONLIVE_SAFETY_IDENTIFIER`, else unset | Sent as the `openai-safety-identifier` header, on WebRTC call setup only |
@@ -251,7 +253,7 @@ Set these in the environment the host starts with. In Codex CLI, only the
 | The variable `frontend.apiKeyEnv` names, such as `OPENAI_API_KEY`, `AZURE_OPENAI_API_KEY` or `DASHSCOPE_API_KEY` | unset | all | The frontend's key; required unless the frontend is AmphionLive-1.0 |
 | `AMPHIONLIVE_REALTIME_BASE_URL` | `https://api.openai.com/v1` | all | `frontend.baseUrl` when the file leaves it unset; ignored from a `.env` in the working directory of an untrusted project |
 | `AMPHIONLIVE_REALTIME_MODEL` | [Frontend default](#frontend) | all | Sets the model or the local server label when `frontend.model` is unset. |
-| `AMPHIONLIVE_REALTIME_VOICE` | `marin` | all | `frontend.voice` when the file leaves it unset |
+| `AMPHIONLIVE_REALTIME_VOICE` | `default` for AmphionLive-1.0, else `marin` | all | `frontend.voice` when the file leaves it unset |
 | `AMPHIONLIVE_SAFETY_IDENTIFIER` | unset | all (Codex CLI: from a `.env` file only) | `frontend.safetyIdentifier` when the file leaves it unset |
 | `AMPHIONLIVE_LOG` | unset: no log file | Pi, Claude Code, DSH | File diagnostics are appended to, with timestamps; read once when AmphionLive loads, so set it before the host starts. No effect in Codex CLI, whose diagnostics go to the session log as `diagnostic` entries |
 | `AMPHIONLIVE_LANGUAGE` | unset: [`language`](#language) in the user config, else the system locale | Pi, Claude Code, Codex CLI, DSH | The interface language for this process: `en`, `zh-CN` (any `zh` tag) or `auto`. Wins over the config file |
@@ -265,7 +267,7 @@ Set these in the environment the host starts with. In Codex CLI, only the
 | `CODEX_HOME` | `~/.codex` | all | Where the ChatGPT voice login's `auth.json` is read and renewed; in Codex CLI, also the parent of AmphionLive's data directory |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | Pi | Only where `/live export` looks for Pi sessions (`<dir>/sessions`); recordings and exports do not follow it |
 | `CLAUDE_CONFIG_DIR` | `~/.claude` | Claude Code | Only where exports (`/live export`, and a recording's export) find Claude Code's transcript when the session log does not name it (`<dir>/projects/*/<session-id>.jsonl`); AmphionLive's own data directory does not follow it |
-| `DSH_HOME` | `~/.dsh` | DSH | Parent of the default export directory only; recordings and the pet position stay under `~/.dsh` |
+| `DSH_HOME` | `~/.dsh` | DSH | Parent of the default recording and export directories and of the pet's folder (`amphionlive-desktop/`) |
 | `HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, in either case | unset | all | Proxy for WebRTC call setup: the ChatGPT voice login, and OpenAI or Azure over WebRTC. WebSocket sessions (Qwen, OpenAI or Azure over WebSocket, AmphionLive-1.0) get no proxy of AmphionLive's own and use the host process's network setup. The JEV call is separate: a direct failure is retried once through `HTTPS_PROXY` or the macOS system proxy |
 | `ALL_PROXY`, in either case | unset | Pi | Fallback proxy for the ChatGPT voice login's call setup, only when Pi forwards it with the credential of its own `/login` |
 
@@ -371,9 +373,9 @@ when `AMPHIONLIVE_CODEX_DIR` is unset.
 | Data | Location | Override |
 | --- | --- | --- |
 | Session records | Inside the DSH session's own event log, as `live-export-log` records. Once a session has used AmphionLive, they include the full model requests of its later turns, whether or not recording is on. | none |
-| Recordings (internal) | `~/.dsh/amphionlive-recordings/`: datasets, `<id>.dsh-session.jsonl`, and `raw/<stamp>_<id>/` until the exports finish | `AMPHIONLIVE_RECORD_DIR`; DSH expands `~` and takes a relative path from your home folder |
-| Exports (internal) | `~/.dsh/amphionlive-exports/`, owner-only | `AMPHIONLIVE_EXPORT_DIR`, expanded as for recordings, or `DSH_HOME` |
-| Desktop pet position | `~/.dsh/amphionlive-desktop/position.json` | none; `DSH_HOME` does not apply |
+| Recordings (internal) | `$DSH_HOME/amphionlive-recordings/`, else `~/.dsh/amphionlive-recordings/`: datasets, `<id>.dsh-session.jsonl`, and `raw/<stamp>_<id>/` until the exports finish | `AMPHIONLIVE_RECORD_DIR`; DSH expands `~` and takes a relative path from your home folder |
+| Exports (internal) | `$DSH_HOME/amphionlive-exports/`, else `~/.dsh/amphionlive-exports/`, owner-only | `AMPHIONLIVE_EXPORT_DIR`, expanded as for recordings |
+| Desktop pet | `$DSH_HOME/amphionlive-desktop/`, else `~/.dsh/amphionlive-desktop/`: `position.json` and the pet's Electron data in `electron/`. While that `position.json` is missing, the pet reads the one under `~/.dsh` that earlier versions wrote, and leaves it in place | none |
 
 To remove everything AmphionLive keeps, delete these paths after uninstalling;
 [install.md](../get-started/install.md) covers uninstalling the packages, and

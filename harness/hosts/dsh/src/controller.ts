@@ -29,6 +29,7 @@ import type {RealtimeApiOptions} from '@amphionlive/provider-realtime';
 import {
   frontendConfigured,
   resolveRealtimeOptions,
+  uiLanguage,
   userConfigPath,
   type AmphionLiveSwitches,
   type ResolvedFrontendOptions,
@@ -39,6 +40,7 @@ import {freezeDshSession} from './session-log.js';
 import {accountText, rememberText} from './messages.js';
 import {noticeNote, publishAmphionLiveNote} from './notes.js';
 import {deviceLabels, selectDevices, selectVoice} from './devices.js';
+import {DesktopCommandRefused} from './desktop-refused.js';
 import {DshLiveRecorder} from './recording.js';
 import {foldAmphionLiveHistory} from './voice-history.js';
 import {AmphionLiveVoiceRuntime} from './voice-runtime.js';
@@ -83,9 +85,9 @@ export interface AmphionLiveDshDependencies {
     audio: AudioEngine,
     options: OrchestratorOptions
   ) => LiveSession;
-  /** Where recording (`/live record on`) writes datasets. Defaults to AMPHIONLIVE_RECORD_DIR or ~/.dsh/amphionlive-recordings. */
+  /** Where recording (`/live record on`) writes datasets. Defaults to AMPHIONLIVE_RECORD_DIR or $DSH_HOME (else ~/.dsh)/amphionlive-recordings. */
   recordDir?: string;
-  /** Where `/live export` writes sessions. Defaults to ~/.dsh/amphionlive-exports. */
+  /** Where `/live export` writes sessions. Defaults to $DSH_HOME (else ~/.dsh)/amphionlive-exports. */
   exportDir?: string;
   /** Injectable fetch implementation for invite redemption and server probes in tests. */
   fetchImpl?: typeof fetch;
@@ -100,8 +102,24 @@ interface TalkOperation {
 
 class StartCancelled extends Error {}
 
+/** Said when recording is on but the session's voice frontend cannot be recorded. */
+const UNRECORDED_NOTICE =
+  'This voice session is not recorded: only a WebRTC voice frontend (the ChatGPT voice login, or openai-realtime over WebRTC) records audio. Recording stays on for later sessions.';
+
+/** What a voice action says; `refused`: it did nothing, and the text says why. */
+interface Outcome {
+  readonly text: string;
+  readonly refused?: true;
+}
+
+function refused(text: string): Outcome {
+  return {text, refused: true};
+}
+
 /** The AmphionLive frontends a server account (/live login) signs in to, as in the other hosts. */
 const AMPHIONLIVE_FRONTENDS = ['amphionlive-1', 'amphionlive-1-qa'];
+/** A pet that ran this long before exiting restarts after the first, shortest wait again. */
+export const DESKTOP_STABLE_MS = 60_000;
 
 /** Opens a link in the default browser, quietly: where there is none the notice still shows it. */
 function openInBrowser(url: string): void {
@@ -136,6 +154,12 @@ export class AmphionLiveController {
   private deviceSelection: DeviceSelection | undefined;
   private voice: string | undefined;
   private recorder: DshLiveRecorder | undefined;
+  /**
+   * The voice session recording was asked for but cannot record: its frontend sends audio
+   * over raw PCM (AmphionLive-1.0, a WebSocket transport), and the audio engine records only
+   * the WebRTC path on real devices.
+   */
+  private unrecordedVoiceSession: string | undefined;
   private recordingEnabled = false;
   private talkMode: TalkMode = 'open';
   /** `/live remember on`: ptt, text, record and the mode survive a restart. */
@@ -153,6 +177,8 @@ export class AmphionLiveController {
   private desktopStarting: Promise<void> | undefined;
   private desktopRetry: ReturnType<typeof setTimeout> | undefined;
   private desktopFailures = 0;
+  /** When the running pet became ready; a pet that exits soon after keeps the backoff growing. */
+  private desktopReadyAt: number | undefined;
   /** The code and verification URL a /live login is waiting to have approved. */
   private loginPending: {code: string; url: string} | undefined;
   private disposed = false;
@@ -820,7 +846,12 @@ export class AmphionLiveController {
           return {
             ...this.runtime.viewFor(owner.id),
             sessionTitle: title ?? null,
+            modelIssue: this.agent?.id === owner.id ? this.adapter?.desktopModelIssue : undefined,
             recordingEnabled: this.recordingEnabled,
+            recordingActive: Boolean(this.recorder),
+            recordingUnavailable:
+              this.unrecordedVoiceSession !== undefined &&
+              this.unrecordedVoiceSession === this.voiceSessionId,
           };
         },
         history: (sessionId, beforeSeq) => {
@@ -832,25 +863,32 @@ export class AmphionLiveController {
           const owner = this.desktopAgent;
           if (this.disposed || !owner || owner.id !== command.sessionId)
             throw new Error('Desktop session changed');
+          // A refusal reaches the pet as one (409 with its reason), not as a success.
+          const settle = (outcome: Outcome) => {
+            if (outcome.refused) throw new DesktopCommandRefused(outcome.text);
+          };
           if (command.action === 'start') {
             if (this.talkMode !== 'open') await this.setTalkMode(owner, 'open');
-            await this.start(owner);
+            settle(await this.startOutcome(owner));
           } else if (command.action === 'stop') await this.stop();
           else if (command.action === 'listen') {
             if (this.talkMode !== 'open') await this.setTalkMode(owner, 'open');
-          } else if (command.action === 'devices') await this.selectDevices(owner);
-          else if (command.action === 'voice') await this.selectVoice(owner);
+          } else if (command.action === 'devices') settle(await this.selectDevicesOutcome(owner));
+          else if (command.action === 'voice') settle(await this.selectVoiceOutcome(owner));
           else if (command.action === 'ptt-on' || command.action === 'ptt-off')
             await this.setTalkMode(owner, command.action === 'ptt-on' ? 'push' : 'open');
           else if (command.action === 'mute' || command.action === 'unmute')
-            await this.setMuted(owner, command.action === 'mute');
+            settle(await this.setMutedOutcome(owner, command.action === 'mute'));
           else if (command.action === 'record-on' || command.action === 'record-off')
             await this.setRecording(owner, command.action === 'record-on');
           else if (command.action === 'pet-hide' || command.action === 'pet-show')
             this.runtime.setPetHidden(command.action === 'pet-hide');
           else await this.setMode(owner, command.action === 'mode-pet' ? 'pet' : 'plain');
         },
-        getConfig: () => this.getConfig(),
+        getConfig: async () => ({
+          ...(await this.getConfig()),
+          interfaceLanguage: uiLanguage(process.env, process.cwd(), this.userConfigFile()),
+        }),
         saveConfig: patch => this.saveConfig(patch),
         redeemInvite: request => this.redeemInvite(request),
         probeServer: () => this.probeServer(),
@@ -861,14 +899,21 @@ export class AmphionLiveController {
         if (this.desktop !== desktop) return;
         this.desktop = undefined;
         this.runtime.setDesktopConnected(false);
+        // Only a pet that ran a while counts as recovered; one that keeps crashing waits longer each time.
+        const readyAt = this.desktopReadyAt;
+        this.desktopReadyAt = undefined;
+        if (readyAt !== undefined && Date.now() - readyAt >= DESKTOP_STABLE_MS)
+          this.desktopFailures = 0;
         this.retryDesktop();
       }
     );
     this.desktop = desktop;
     try {
       await desktop.start();
-      if (!this.disposed) this.runtime.setDesktopConnected(true);
-      this.desktopFailures = 0;
+      if (this.desktop === desktop && !this.disposed) {
+        this.desktopReadyAt = Date.now();
+        this.runtime.setDesktopConnected(true);
+      }
     } catch (error) {
       this.desktop = undefined;
       await desktop.dispose();
@@ -877,16 +922,23 @@ export class AmphionLiveController {
   }
 
   async start(agent: DshAgent): Promise<string> {
+    return (await this.startOutcome(agent)).text;
+  }
+
+  /** What start says, and whether it refused: the pet's bridge answers a refusal as one. */
+  private async startOutcome(agent: DshAgent): Promise<Outcome> {
     if (this.disposed) throw new Error('AmphionLive controller is disposed');
     const requestedGeneration = this.runtime.controlGeneration;
     if (this.stopPromise) {
       await this.stopPromise;
       if (requestedGeneration !== this.runtime.controlGeneration)
-        return 'AmphionLive start cancelled.';
+        return {text: 'AmphionLive start cancelled.'};
     }
     if (this.session || this.startPromise) {
-      if (this.agent?.id === agent.id) return 'AmphionLive voice is already on.';
-      return 'AmphionLive voice is already on in another session. Stop it first with /live stop.';
+      if (this.agent?.id === agent.id) return {text: 'AmphionLive voice is already on.'};
+      return refused(
+        'AmphionLive voice is already on in another session. Stop it first with /live stop.'
+      );
     }
     const record = this.recordingEnabled;
     const generation = ++this.startGeneration;
@@ -894,11 +946,16 @@ export class AmphionLiveController {
     this.startPromise = starting;
     try {
       await starting;
-      return record
-        ? 'AmphionLive voice on, recording this session as a dataset.'
-        : 'AmphionLive voice on.';
+      return {
+        text: !record
+          ? 'AmphionLive voice on.'
+          : this.unrecordedVoiceSession !== undefined &&
+              this.unrecordedVoiceSession === this.voiceSessionId
+            ? `AmphionLive voice on. ${UNRECORDED_NOTICE}`
+            : 'AmphionLive voice on, recording this session as a dataset.',
+      };
     } catch (error) {
-      if (error instanceof StartCancelled) return 'AmphionLive start cancelled.';
+      if (error instanceof StartCancelled) return {text: 'AmphionLive start cancelled.'};
       throw error;
     } finally {
       if (this.startPromise === starting) this.startPromise = undefined;
@@ -985,19 +1042,25 @@ export class AmphionLiveController {
    * reaching the voice model, on top of push-to-talk. Each new voice session starts unmuted.
    */
   async setMuted(agent: DshAgent, muted: boolean): Promise<string> {
+    return (await this.setMutedOutcome(agent, muted)).text;
+  }
+
+  private async setMutedOutcome(agent: DshAgent, muted: boolean): Promise<Outcome> {
     if (this.startPromise) await this.startPromise.catch(() => undefined);
     if (this.stopPromise) await this.stopPromise.catch(() => undefined);
     const session = this.session;
-    if (!session) return 'AmphionLive voice is not on.';
+    if (!session) return refused('AmphionLive voice is not on.');
     if (this.agent && this.agent.id !== agent.id)
-      throw new Error('Voice belongs to another session.');
-    if (!session.setMuted) return 'Microphone mute is not available in this session.';
+      throw new DesktopCommandRefused('Voice belongs to another session.');
+    if (!session.setMuted) return refused('Microphone mute is not available in this session.');
     await session.setMuted(muted);
-    return muted ? 'AmphionLive microphone muted.' : 'AmphionLive microphone unmuted.';
+    return {text: muted ? 'AmphionLive microphone muted.' : 'AmphionLive microphone unmuted.'};
   }
 
   async setTalkMode(agent: DshAgent, mode: TalkMode): Promise<string> {
-    if (this.agent && this.agent !== agent) throw new Error('Voice belongs to another session.');
+    // Thrown, it is an error for /live as before; the pet's bridge answers it as a refusal.
+    if (this.agent && this.agent.id !== agent.id)
+      throw new DesktopCommandRefused('Voice belongs to another session.');
     this.talkOperation = undefined;
     this.session?.pushToTalk?.('cancel');
     this.talkMode = mode;
@@ -1063,8 +1126,12 @@ export class AmphionLiveController {
 
   /** Lets the user pick devices through the host question surface. */
   async selectDevices(agent: DshAgent): Promise<string> {
+    return (await this.selectDevicesOutcome(agent)).text;
+  }
+
+  private async selectDevicesOutcome(agent: DshAgent): Promise<Outcome> {
     if (this.session || this.startPromise || this.stopPromise) {
-      return 'Stop AmphionLive voice before picking devices.';
+      return refused('Stop AmphionLive voice before picking devices.');
     }
     let audio: AudioEngine | undefined;
     try {
@@ -1077,8 +1144,8 @@ export class AmphionLiveController {
       const selection = await selectDevices(userQuestions, agent, inputs, outputs);
       if (!selection) {
         return userQuestions
-          ? 'No device selection made.'
-          : 'Device selection is not available in this host.';
+          ? {text: 'No device selection made.'}
+          : refused('Device selection is not available in this host.');
       }
       this.deviceSelection = selection;
       const name = (devices: readonly AudioDevice[], id: string | undefined) =>
@@ -1086,10 +1153,12 @@ export class AmphionLiveController {
           ? 'system default'
           : deviceLabels(devices)[devices.findIndex(device => device.id === id)] ?? id;
       // A notice, so a pick made from the pet or voice window is confirmed too.
-      return this.recordingNotice(
-        agent,
-        `Microphone: ${name(inputs, selection.inputDeviceId)}. Speaker: ${name(outputs, selection.outputDeviceId)}. Used from the next voice session.`
-      );
+      return {
+        text: await this.recordingNotice(
+          agent,
+          `Microphone: ${name(inputs, selection.inputDeviceId)}. Speaker: ${name(outputs, selection.outputDeviceId)}. Used from the next voice session.`
+        ),
+      };
     } finally {
       await audio?.close().catch(() => undefined);
     }
@@ -1097,8 +1166,12 @@ export class AmphionLiveController {
 
   /** Lets the user pick the voice timbre used by the next session. */
   async selectVoice(agent: DshAgent): Promise<string> {
+    return (await this.selectVoiceOutcome(agent)).text;
+  }
+
+  private async selectVoiceOutcome(agent: DshAgent): Promise<Outcome> {
     if (this.session || this.startPromise || this.stopPromise) {
-      return 'Stop AmphionLive voice before picking a voice.';
+      return refused('Stop AmphionLive voice before picking a voice.');
     }
     const userQuestions = this.ctx.get('userQuestions') as DshUserQuestions | undefined;
     const frontend = this.configuredFrontend();
@@ -1108,10 +1181,10 @@ export class AmphionLiveController {
     const voice = await selectVoice(userQuestions, agent, voices, currentVoice);
     if (voice === undefined) {
       return userQuestions
-        ? 'No voice selection made.'
-        : 'Voice selection is not available in this host.';
+        ? {text: 'No voice selection made.'}
+        : refused('Voice selection is not available in this host.');
     }
-    if (voice === null) return 'No voice selection made.';
+    if (voice === null) return {text: 'No voice selection made.'};
     this.voice = voice;
     if (frontend) {
       await saveVoiceConfigPatch({
@@ -1119,13 +1192,19 @@ export class AmphionLiveController {
         patch: {voice},
       }).catch(() => undefined);
     }
-    return this.recordingNotice(agent, `Voice set to ${voice}. Used from the next voice session.`);
+    return {
+      text: await this.recordingNotice(
+        agent,
+        `Voice set to ${voice}. Used from the next voice session.`
+      ),
+    };
   }
 
   private async startInternal(agent: DshAgent, record: boolean, generation: number): Promise<void> {
     this.desktopAgent = agent;
     const voiceSessionId = this.runtime.begin(agent.id);
     this.voiceSessionId = voiceSessionId;
+    this.unrecordedVoiceSession = undefined;
     const adapter = new DshHarnessAdapter(this.ctx, agent, this.runtime, voiceSessionId);
     this.adapter = adapter;
     this.agent = agent;
@@ -1136,7 +1215,7 @@ export class AmphionLiveController {
     try {
       // Loaded on the first start, so registering the plugin stays cheap. The lab
       // registers its full-duplex frontends with the registry selectFrontend reads.
-      const [{startLiveSession, memoriesBeside}, {selectFrontend, userConfigPath}] =
+      const [{startLiveSession, memoriesBeside, recordsAudio}, {selectFrontend, userConfigPath}] =
         await Promise.all([
           import('@amphionlive/core'),
           import('@amphionlive/provider-realtime'),
@@ -1161,12 +1240,17 @@ export class AmphionLiveController {
             codex: async () => this.createProvider(await adapter.getCodexCredential()),
           }),
         deviceSelection: this.deviceSelection,
-        observe: (audio, provider) => {
+        observe: (audio, provider, transport) => {
           this.exportJournal.track(agent);
           const logged = withVoiceLog(provider, item =>
             this.exportJournal.recordVoice(agent, voiceSessionId, item)
           );
           if (!record) return {provider: logged};
+          if (!recordsAudio(transport)) {
+            // No recorder: it would end with "Nothing was recorded." after saying it records.
+            this.unrecordedVoiceSession = voiceSessionId;
+            return {provider: logged};
+          }
           this.recorder = new DshLiveRecorder(
             this.ctx,
             agent,
@@ -1212,6 +1296,8 @@ export class AmphionLiveController {
       }
       if (this.recorder) {
         adapter.ui.notify(`Recording this AmphionLive session to ${this.recorder.outDir}`, 'info');
+      } else if (this.unrecordedVoiceSession === voiceSessionId) {
+        adapter.ui.notify(UNRECORDED_NOTICE, 'info');
       }
       // Pi probes with an empty draft too. It consumes no paste number or model input.
       const readsText = session.receiveUserInput?.({type: 'draft', typing: false}) === true;

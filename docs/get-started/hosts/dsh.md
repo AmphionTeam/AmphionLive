@@ -47,8 +47,8 @@ voice. Minimizing DSH keeps voice and the pet; quitting DSH ends both.
 The pet's first start downloads Electron's runtime; in a checkout,
 `pnpm --filter @amphionlive/host-dsh exec install-electron` fetches it ahead, and a failed download
 names the command to run ([troubleshooting](../troubleshooting.md#dsh)). A
-crashed pet comes back after 1 s, then after waits that double up to 30 s; it never starts
-voice by itself.
+crashed pet comes back after 1 s, then after waits that double up to 30 s; the wait starts
+again at 1 s only once a pet has run for 60 s. It never starts voice by itself.
 
 ## Commands
 
@@ -155,7 +155,10 @@ Hold and tap work as in [switches.md](../../user-guide/switches.md#push-to-talk)
 Recording and export work as in [switches.md](../../user-guide/switches.md#recording-internal)
 and [datasets.md](../../recording/datasets.md#export-sessions), which also describes the extra
 `<id>.dsh-session.jsonl` native log DSH writes. The voice window's record button sets the
-same switch as `/live record on`. `/live export` asks in a DSH question for
+same switch as `/live record on`, and shows what it does: "Recording" while a session is
+being recorded, "Record: on" when the switch is on for the next session, and "Not recorded"
+for a running session whose voice model is not recorded (AmphionLive-1.0, any WebSocket
+frontend), which DSH also says when the session starts. `/live export` asks in a DSH question for
 "All AmphionLive sessions" or a conversation that used AmphionLive, labeled
 `<working directory> · <session id>`; `current`, `all` or a session id export without
 asking.
@@ -190,18 +193,22 @@ reason in its tooltip, until voice changes state; while voice is connecting it c
 even before the start command returns. If the host stops answering, the button shows the
 voice state as syncing and reconnects by itself.
 
-The pet, its menu and the voice window follow the AmphionLive interface language instead:
-`AMPHIONLIVE_LANGUAGE`, else `language` in the [user config](../../reference/configuration.md),
-else the system locale, English when none is English or Chinese. It is read when the pet
-starts.
+In **Voice model**, save **Prompt and pet language** to change the pet, its menu and the
+voice window immediately. **Auto** uses the [AmphionLive interface language](../../reference/configuration.md#language).
+Expand **Session** to see the original DSH conversation title. The title and conversation
+stay in their original language.
 
 **The conversation.** Voice starts with the conversation so far, without what DSH adds for
 the agent (workspace instructions, runtime context, skill lists), and is told the
 conversation's workspace, the directory you picked for it or its latest change. So "look
 at my code" goes to the agent in that workspace. AmphionLive-1.0 starts each session without either.
-A delegated request appears as your message, and the agent works on
-it as usual; the spoken exchange reaches the agent as context (`User: …` and
-`AmphionLive: …` lines) without starting a turn. `/live` rows render as nothing. Other
+A delegated request appears as your message, worded as the voice model handed it on with the
+text you pasted in place, and the agent works on it as usual. The recent call transcript it is
+based on, and any earlier paste it does not name, go to the agent just before it, as a folded
+**Voice call context** row; while another turn is running, a new task
+carries that transcript in its own message instead, so no other turn reads it. The spoken
+exchange reaches the agent as context (`User: …` and `AmphionLive: …` lines) without starting
+a turn. `/live` rows render as nothing. Other
 conversations see only that voice is on elsewhere, never its captions, exchanges or
 approvals.
 
@@ -217,6 +224,11 @@ own prompt after 60 s without a spoken answer, and the Trajectory row says so. W
 AmphionLive-1.0 it stays in DSH's prompt
 ([approvals by voice](../../user-guide/voice.md#approvals-by-voice)).
 
+**Voice works but the action stalls.** Open the DSH conversation bound to the pet.
+If the pet shows **Review in DSH**, review the pending action there. If it asks you
+to sign in or check model settings, configure the conversation model in DSH and
+repeat your request. The voice model and the DSH agent use separate credentials.
+
 ## Where files go
 
 | What | Where | Override |
@@ -225,10 +237,10 @@ AmphionLive-1.0 it stays in DSH's prompt
 | Saved memories | `memories.json` beside your own config file, by default `~/.config/amphionlive/memories.json` | `AMPHIONLIVE_CONFIG` |
 | ChatGPT voice login, read and renewed in place | `~/.codex/auth.json` | `CODEX_HOME` |
 | Each agent model request, with a pointer to its reply, and the voice log, recording on or not | Hidden `/live-export-log` rows in the conversation's own DSH session log | None |
-| Recordings (internal) | `~/.dsh/amphionlive-recordings/` | `AMPHIONLIVE_RECORD_DIR` |
+| Recordings (internal) | `$DSH_HOME/amphionlive-recordings/`, else `~/.dsh/amphionlive-recordings/` | `AMPHIONLIVE_RECORD_DIR` |
 | Raw audio of a recording, until its export succeeds | `raw/<UTC stamp>_<uuid>/` in the recording directory | Follows `AMPHIONLIVE_RECORD_DIR` |
 | Exports (internal) | `$DSH_HOME/amphionlive-exports/`, else `~/.dsh/amphionlive-exports/` | `AMPHIONLIVE_EXPORT_DIR` |
-| Pet position | `~/.dsh/amphionlive-desktop/position.json` | None |
+| Pet position and the pet's Electron data | `$DSH_HOME/amphionlive-desktop/`, else `~/.dsh/amphionlive-desktop/` (`position.json`, `electron/`) | None |
 | Push-to-talk, typed input, recording and mode, after `/live remember on` | The `switches` section of your own config file, by default `~/.config/amphionlive/config.json`, shared with the other hosts | `AMPHIONLIVE_CONFIG` |
 | Devices, ChatGPT voice choice, surface; the switches above while remember is off | In memory only (`frontend.voice` for a configured frontend is saved in `config.json`) | None |
 | Diagnostics | Not kept | `AMPHIONLIVE_LOG`, a file path |
@@ -237,8 +249,9 @@ AmphionLive-1.0 it stays in DSH's prompt
 from your home folder, since DSH started from the Dock runs in `/`.
 
 Set variables in the environment DSH starts with: an app started from the desktop does
-not inherit them from your terminal. `DSH_HOME` moves only the exports. The full list is
-in [configuration](../../reference/configuration.md#where-amphionlive-stores-data).
+not inherit them from your terminal. `DSH_HOME` moves the recordings, the exports and the
+pet's folder, so two apps built on DSH, each with its own home, keep them apart. The full
+list is in [configuration](../../reference/configuration.md#where-amphionlive-stores-data).
 
 On Windows, `~` is your user folder (`%USERPROFILE%`). To keep a variable for DSH however you
 start it, set it for your user in PowerShell, then quit DSH fully and start it again:

@@ -163,7 +163,7 @@ For other modes, `handleDelegation` follows these steps.
 
 13. **Submit.** An interrupt first clears unsent progress and the spoken opening.
     `harness.submit` gets one `Submission`: `text` (pastes expanded), `mode`,
-    `delegationId`, `origin: 'transcript'` for recovered delegations, `images`, and
+    `delegationId`, `origin: 'transcript'` for recovered delegations, `images`, `pasted`, and
     `context` (the voice turns no earlier delegation carried, at most the last 12). The
     slot becomes `{taskId, delegationId, instructions}`; a steer keeps the instruction set, a new task or
     interrupt starts a fresh one. If a task was running, the voice model gets a commentary
@@ -206,6 +206,13 @@ interrupt lands join the same resend, separated by blank lines; the aborted run 
 without `task.finished` or `task.failed`, because the task is still alive; and a new task
 or interrupt clears the "opening already spoken" record (`spokenUpdate`), a steer does not.
 
+The terminal hosts send one message (`voiceDelegationPrompt`): the call transcript, the
+request, or "Handle turn N." when the request repeats the user's last turn, and the
+reply-language rule. DSH splits the same task (`voiceDelegationParts`) into a folded context
+row and the request as the user's message. When an agent is busy or another turn is
+queued, DSH keeps a new request and its context in one message so they reach the same
+turn. A steer delivers both at the same step boundary.
+
 ### Typed text, pastes and images
 
 Typed input reaches the voice model only when the frontend declares `protocol.userInput`
@@ -222,6 +229,12 @@ what). Core numbers what arrives (`harness/core/src/user-input.ts`):
 
 Core expands each known `[paste #n]` in a delegation to "(pasted text #n, below)", appends
 the full text once as "Pasted text #n:", and passes the images as `Submission.images`.
+A paste the delegation does not name that the agent has not been given yet follows as
+"Pasted text #n (sent earlier in this conversation):". When there are pastes,
+`Submission.pasted` carries the same delegation for a host that shows it as the user's
+message: `request` with each named paste in place of its reference and no labels, and
+`earlier` with the unnamed ones. DSH sends `request` as the message and puts `earlier` in
+the context row, so the chat shows what the user sent; the other hosts send `text`.
 
 ## Backward: from agent events to what the voice model hears
 

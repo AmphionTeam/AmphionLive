@@ -174,15 +174,17 @@ the microphone is open and the way to unmute while it is muted.
 
 ## Recording (internal)
 
-`/live record on` records every voice session started after it as a dataset for training
+`/live record on` enables recording for subsequent WebRTC sessions as a dataset for training
 voice models, until `/live record off`; `off` still finishes recording the current
 session. When a recorded session stops, AmphionLive writes and reports the dataset
 (`sessions.jsonl` and two FLAC files per segment of up to 120 s), then reports the session
 export (`<recording-id>.json`) in a second message.
 
-On real devices only a WebRTC frontend records audio: the ChatGPT voice login, or
-`openai-realtime` with `"transport": "webrtc"`. With AmphionLive-1.0 or any
-`"transport": "websocket"` setup, the session ends with "Nothing was recorded."
+On real devices, WebRTC frontends can record audio, including the ChatGPT voice login
+and `openai-realtime` with `"transport": "webrtc"`. With AmphionLive-1.0 or any
+`"transport": "websocket"` setup, DSH, Pi, Claude Code and Codex CLI tell you at the start
+that the session will be unrecorded. The DSH window shows "Not recorded". The switch
+stays on for the next WebRTC session
 ([datasets.md](../recording/datasets.md#what-can-be-recorded)). Recordings go to
 `AMPHIONLIVE_RECORD_DIR`, by default under the host's data directory (each host page's "Where
 files go"). `/live export` (internal) writes a past session to JSON

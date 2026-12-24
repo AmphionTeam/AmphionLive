@@ -3,6 +3,7 @@ import {randomBytes, timingSafeEqual} from 'node:crypto';
 import {createServer, type Server, type IncomingMessage} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {z} from 'zod';
+import {DesktopCommandRefused} from './desktop-refused.js';
 import type {
   AmphionLiveConfigPatch,
   AmphionLiveConfigSnapshot,
@@ -70,13 +71,19 @@ const commandSchema = z.strictObject({
 });
 
 export type DesktopVoiceCommand = z.infer<typeof commandSchema>;
+export {DesktopCommandRefused};
 
 export interface DesktopVoiceOwner {
   /** Returns the explicitly attached session, never an arbitrary recent session. */
   snapshot():
     | (AmphionLiveVoiceView & {
         readonly sessionTitle?: string | null;
+        readonly modelIssue?: 'signIn' | 'credentials';
         readonly recordingEnabled?: boolean;
+        /** The running session is being recorded (the switch may have changed since it started). */
+        readonly recordingActive?: boolean;
+        /** Recording is on, but the running session's voice frontend cannot be recorded. */
+        readonly recordingUnavailable?: boolean;
       })
     | null;
   history?(sessionId: string, beforeSeq?: number): AmphionLiveHistoryPage;
@@ -207,7 +214,10 @@ export class DesktopVoiceBridge {
       }
       void this.execute(request).then(
         () => reply(200, {ok: true}),
-        error => reply(400, {error: error instanceof Error ? error.message : String(error)})
+        error =>
+          error instanceof DesktopCommandRefused
+            ? reply(409, {error: error.message, refused: true})
+            : reply(400, {error: error instanceof Error ? error.message : String(error)})
       );
     });
     this.server = server;

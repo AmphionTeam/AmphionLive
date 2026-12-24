@@ -197,7 +197,7 @@ The server builds the prompt and renders the tools for either mode. Coding hosts
 delegation. In Pi, Claude Code and Codex CLI, `/live mode` reports the mode and `/live qa`
 points to the [browser client](../get-started/hosts/web.md#run-it).
 `/live voice` picks one of the server's reference voices by lowercased name (listed in
-[configuration.md](../reference/configuration.md#frontend)); the fallback to `marin` is in
+[configuration.md](../reference/configuration.md#frontend)); the fallback to `default` is in
 the [frame protocol](#the-frame-protocol).
 
 ### What the frontend does
@@ -290,7 +290,7 @@ sends and reads (`AmphionLiveClientFrame`, `AmphionLiveServerFrame`).
 
 | Direction | Message | Fields and handling |
 | --- | --- | --- |
-| client to server | `session.start` | `mode` (`qa` or `delegation`), `memories` (the saved memories; empty in Q&A), `voice` (a `/live voice` choice, else `frontend.voice`, else `AMPHIONLIVE_REALTIME_VOICE`, else `marin`), optional `greeting`, `about_greeting` (`en` or `zh`), `inline_read_help` (batched server), `playback_feedback`, `prompt_language`, `delegation_asr`, `benchmark` |
+| client to server | `session.start` | `mode` (`qa` or `delegation`), `memories` (the saved memories; empty in Q&A), `voice` (a `/live voice` choice, else `frontend.voice`, else `AMPHIONLIVE_REALTIME_VOICE`, else `default` for the server’s own voice), optional `greeting`, `about_greeting` (`en` or `zh`), `inline_read_help` (batched server), `playback_feedback`, `prompt_language`, `delegation_asr`, `benchmark` |
 | server to client | `session.ready` | Starts the session. Carries `mode`, `output_sample_rate`, `prompt_language` (client rejects mismatches), `memory_enabled` (false clears `protocol.memory`), and optional capability flags |
 | server to client | `session.greeting` | Optional connection greeting when the client sent `greeting: true`: `text`, `sample_rate` (`48000`), and base64-encoded 48 kHz mono PCM16 `audio` played through the echo-cancelled voice path |
 | server to client | `error` | Before `session.ready`, refuses the session; after it, reported as a frontend error |

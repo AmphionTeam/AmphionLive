@@ -92,6 +92,24 @@ describe('DshHarnessAdapter', () => {
     }
   });
 
+  it.each([
+    ['ACCOUNT_SIGN_IN_REQUIRED', 'signIn', '帮我打开日历'],
+    ['MISSING_CREDENTIAL', 'credentials', 'Open the Downloads folder in Finder'],
+  ])('reports %s for the delegated turn and clears it on retry', async (code, issue, text) => {
+    await adapter.submit({mode: 'new', text, delegationId: 'd1'});
+    const message = agent.followups[0];
+    expect(message.content).toEqual([{type: 'text', text}]);
+    emitSession(makeEvent(1, 'turn/start', {turn: 1}));
+    emitSession(makeEvent(2, 'user/message', message));
+    const reason = {kind: 'error', error: {code, message: 'provider diagnostic'}};
+    emitSession(makeEvent(3, 'turn/end', {reason}));
+    expect(adapter.desktopModelIssue).toBe(issue);
+    emitSession(makeEvent(4, 'turn/start', {turn: 2}));
+    expect(adapter.desktopModelIssue).toBeUndefined();
+    emitSession(makeEvent(5, 'turn/end', {reason}));
+    expect(adapter.desktopModelIssue).toBeUndefined();
+  });
+
   it('submits a new instruction as a user followup', async () => {
     const taskId = await adapter.submit({text: 'fix the bug', mode: 'new'});
     expect(taskId).toMatch(/^dsh-task-/);
@@ -145,6 +163,119 @@ describe('DshHarnessAdapter', () => {
     });
   });
 
+  it('shows the delegation alone in the chat and gives the agent the voice call as a context row just before it', async () => {
+    const context = [
+      {role: 'user' as const, content: '看看这个文件夹里有什么文件'},
+      {role: 'assistant' as const, content: '好，我看看。'},
+    ];
+    const request = '看看这个文件夹里有什么文件';
+    const voiceContext = {
+      kind: 'amphionlive-voice-context',
+      form: 'notice',
+      summary: 'Voice call context',
+    };
+    // Idle: the context row and the request are claimed together, context first.
+    await adapter.submit({
+      text: request,
+      mode: 'new',
+      context,
+      currentUserTurn: 0,
+      delegationId: 'd1',
+    });
+    expect(agent.followups.at(-1)!.content).toEqual([{type: 'text', text: request}]);
+    expect(agent.injected.at(-1)!.source).toEqual(voiceContext);
+    expect(agent.injected.at(-1)!.content[0].text).toMatch(
+      /^Voice call events \(oldest first\)[^]*Turn 1 · User[^]*Turn 2 · Voice assistant replied[^]*The next user message is the delegation, based on turn 1\.\n\nUse the language of turn 1/
+    );
+    // A steer waits for the same step boundary as its context row.
+    emitSession(makeEvent(1, 'turn/start', {turn: 1}));
+    emitSession(makeEvent(2, 'user/message', agent.followups.at(-1)!));
+    agent.status = 'running';
+    const injectedBefore = agent.injected.length;
+    await adapter.submit({text: '再列一下隐藏文件', mode: 'steer', context, delegationId: 'd2'});
+    expect(agent.steers.at(-1)!.content).toEqual([{type: 'text', text: '再列一下隐藏文件'}]);
+    expect(agent.injected).toHaveLength(injectedBefore + 1);
+    expect(agent.injected.at(-1)!.source).toEqual(voiceContext);
+    // A slash command and a delegation without call context go as they are.
+    await adapter.submit({text: 'just this', mode: 'steer', delegationId: 'd3'});
+    expect(agent.steers.at(-1)!.content).toEqual([{type: 'text', text: 'just this'}]);
+    expect(agent.injected).toHaveLength(injectedBefore + 1);
+  });
+
+  it('shows a pasted text as the user wrote it and gives the agent the ones it does not name', async () => {
+    const earlier = 'Pasted text #1 (sent earlier in this conversation):\nnotes.md';
+    await adapter.submit({
+      text: '(pasted text #2, below)\n\nPasted text #2:\nTraceback: KeyError\n\n' + earlier,
+      mode: 'new',
+      delegationId: 'd1',
+      pasted: {request: 'Traceback: KeyError', earlier},
+    });
+    expect(agent.followups.at(-1)!.content).toEqual([{type: 'text', text: 'Traceback: KeyError'}]);
+    expect(agent.injected.at(-1)!.content[0].text).toBe(earlier);
+    // Named pastes only: nothing for a context row, the text is in the message.
+    emitSession(makeEvent(1, 'turn/start', {turn: 1}));
+    emitSession(makeEvent(2, 'user/message', agent.followups.at(-1)!));
+    agent.status = 'running';
+    const injectedBefore = agent.injected.length;
+    await adapter.submit({
+      text: 'Fix (pasted text #3, below)\n\nPasted text #3:\nx = 1',
+      mode: 'steer',
+      delegationId: 'd2',
+      pasted: {request: 'Fix x = 1'},
+    });
+    expect(agent.steers.at(-1)!.content).toEqual([{type: 'text', text: 'Fix x = 1'}]);
+    expect(agent.injected).toHaveLength(injectedBefore);
+  });
+
+  it('splits beside queued transcript notes but not behind another queued turn', async () => {
+    const context = [{role: 'user' as const, content: 'Run the tests'}];
+    const note = {
+      id: 'note',
+      role: 'user' as const,
+      content: [],
+      source: {kind: 'livecode-transcript'},
+    };
+    // Next-step notes are claimed with the next turn, before the context row: still split.
+    Object.assign(agent, {inbox: {nextStep: [note], nextTurn: [], clear() {}}});
+    await adapter.submit({
+      text: 'Run the tests',
+      mode: 'new',
+      context,
+      currentUserTurn: 0,
+      delegationId: 'd1',
+    });
+    expect(agent.injected).toHaveLength(1);
+    expect(agent.followups.at(-1)!.content[0].text).toBe('Run the tests');
+    // Another queued turn would be claimed with the context row instead: one message.
+    await adapter.cancel(events.find(event => event.type === 'task.submitted')!.taskId);
+    Object.assign(agent, {inbox: {nextStep: [], nextTurn: [note], clear() {}}});
+    await adapter.submit({
+      text: 'Run the tests',
+      mode: 'new',
+      context,
+      currentUserTurn: 0,
+      delegationId: 'd2',
+    });
+    expect(agent.injected).toHaveLength(1);
+    expect(agent.followups.at(-1)!.content[0].text).toContain('Handle turn 1.');
+  });
+
+  it('keeps the call context in the request when another turn could claim a separate context row first', async () => {
+    agent.status = 'running';
+    const context = [{role: 'user' as const, content: 'Run the tests'}];
+    await adapter.submit({
+      text: 'Run the tests',
+      mode: 'new',
+      context,
+      currentUserTurn: 0,
+      delegationId: 'd1',
+    });
+    expect(agent.injected).toHaveLength(0);
+    const text = agent.followups.at(-1)!.content[0].text!;
+    expect(text).toContain('Delegation · Based on turn 1');
+    expect(text).toContain('Handle turn 1.');
+  });
+
   it('recovers an acknowledged correction through the core, DSH adapter, and recorder lifecycle', async () => {
     vi.useFakeTimers();
     const provider = new FakeProvider();
@@ -186,10 +317,21 @@ describe('DshHarnessAdapter', () => {
       agent.status = 'idle';
       agent.ctx.emit('agent/status', {status: 'idle'});
       await vi.advanceTimersByTimeAsync(0);
-      const prompt = agent.followups[1].content[0].text;
-      expect(prompt).toContain('Delegation · Based on turn 1');
-      expect(prompt).toContain('Handle turn 1.');
-      expect(prompt.split(correction)).toHaveLength(2);
+      // The chat shows the correction as the user's message; the call goes before it as a
+      // context row, which DSH folds away.
+      expect(agent.followups[1].content).toEqual([{type: 'text', text: correction}]);
+      expect(agent.followups[1].source).toEqual({kind: 'user'});
+      const context = agent.injected.at(-1)!;
+      expect(context.source).toEqual({
+        kind: 'amphionlive-voice-context',
+        form: 'notice',
+        summary: 'Voice call context',
+      });
+      const call = context.content[0].text!;
+      expect(call).toContain('Turn 1 · User (ASR transcript, may be inaccurate)');
+      expect(call).toContain('The next user message is the delegation, based on turn 1.');
+      expect(call).toContain('Use the language of turn 1');
+      expect(call).not.toContain('Handle turn');
       agent.status = 'running';
       emitSession(makeEvent(5, 'turn/start', {turn: 2}));
       emitSession(makeEvent(6, 'user/message', agent.followups[1]));
@@ -206,7 +348,9 @@ describe('DshHarnessAdapter', () => {
         false
       );
       expect(
-        provider.delegationContexts.some(item => item.delegationId.startsWith('amphionlive-redirect-'))
+        provider.delegationContexts.some(item =>
+          item.delegationId.startsWith('amphionlive-redirect-')
+        )
       ).toBe(false);
     } finally {
       await orchestrator.stop();
@@ -673,7 +817,9 @@ describe('DshHarnessAdapter', () => {
 
   it('falls back to DSH 0.3 workingDirectory service when no header or event cwd exists', async () => {
     root.services.set('workingDirectory', {get: () => '/work/from-service'});
-    agent.session.events.push(makeEvent(1, 'user/message', {content: [{type: 'text', text: 'hi'}]}));
+    agent.session.events.push(
+      makeEvent(1, 'user/message', {content: [{type: 'text', text: 'hi'}]})
+    );
     expect(await adapter.readContext()).toEqual([
       {role: 'user', content: 'hi'},
       {role: 'user', content: workspaceLine('/work/from-service')},

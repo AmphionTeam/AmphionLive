@@ -24,7 +24,7 @@ export type {TaskReporterOptions} from './task-reporter.js';
 export type {OrchestratorOptions} from './orchestrator.js';
 export {MicrophoneBusyError, failureReason, microphoneLock} from './host-support.js';
 export {DRAFT_REFINE_PROMPT, draftCompletion, refinedDraft} from './draft.js';
-export {startLiveSession} from './session-host.js';
+export {recordsAudio, startLiveSession} from './session-host.js';
 export {MemoryFile, memoriesBeside} from './memories.js';
 export {
   AccountError,
@@ -47,6 +47,7 @@ export {
   SUMMARY_MAX_CHARS,
   TYPING_NOTICE_MS,
   attachPastes,
+  inlinePastes,
   expandPastes,
   imageRefs,
   pasteRefs,
@@ -101,6 +102,7 @@ export type {
   RealtimeItem,
   RealtimeProvider,
   SessionMark,
+  PastedRequest,
   SessionOptions,
   StepActivity,
   Submission,

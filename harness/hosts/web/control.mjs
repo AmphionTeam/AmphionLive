@@ -766,8 +766,26 @@ export function createControl(options) {
 
   // ------------------------------------------------------------ DSH
 
+  /**
+   * The DSH home: $DSH_HOME, else ~/.dsh, as DSH resolves it (and harness/hosts/dsh/src/dsh-home.ts). An app built
+   * on DSH may set its own; run this page with that DSH_HOME to install into its profile.
+   */
+  function dshHome() {
+    const configured = env.DSH_HOME;
+    const value = configured !== undefined && configured.trim() ? configured : join(home, '.dsh');
+    if (value === '~') return home;
+    if (value.startsWith('~/') || value.startsWith('~\\')) return join(home, value.slice(2));
+    return resolve(cwd, value);
+  }
+
+  /** A folder as a command word: ~/... where that needs no quoting, else quoted in full. */
+  function shellPath(file) {
+    const under = file.startsWith(`${home}/`) ? file.slice(home.length + 1) : null;
+    return under !== null && /^[\w./-]+$/.test(under) ? `~/${under}` : quoteForShell(file);
+  }
+
   function dshProfileDir() {
-    return join(home, '.dsh', 'profiles', 'desktop');
+    return join(dshHome(), 'profiles', 'desktop');
   }
 
   /** true, false, or null when the process list cannot be read. */
@@ -808,8 +826,8 @@ export function createControl(options) {
         configured: Boolean(dependency) && bundled, electron: electron.present,
         route: !dependency ? null : dependency.startsWith('link:') ? 'source' : 'npm'},
       configurable: false,
-      manual: [t('api.dshManualQuit'), t('api.dshManualEdit', {name: DSH_NAME, spec: DSH_SPEC}),
-        'pnpm --dir ~/.dsh/profiles/desktop install', t('api.dshManualReopen')]};
+      manual: [t('api.dshManualQuit'), t('api.dshManualEdit', {name: DSH_NAME, spec: DSH_SPEC, file: manifestPath.startsWith(`${home}/`) ? `~${manifestPath.slice(home.length)}` : manifestPath}),
+        `pnpm --dir ${shellPath(profileDir)} install`, t('api.dshManualReopen')]};
     if (!manifest) return {...status, reason: t('api.dshNoProfile')};
     if (handMade) return {...status, reason: t('api.dshHandMade', {name: DSH_NAME, spec: dependency})};
     if (status.plugin.installed && status.plugin.configured && status.plugin.electron) return status;
@@ -875,7 +893,7 @@ export function createControl(options) {
       return {model: key('model'), provider: key('model_provider'), effort: key('model_reasoning_effort'), file: shown(file)};
     }
     if (id === 'dsh') {
-      const file = join(home, '.dsh', 'cordis.patch.yml');
+      const file = join(dshHome(), 'cordis.patch.yml');
       const text = await readFile(file, 'utf8').catch(() => '');
       // The agent-default-model entry: its model (and provider) lines, up to the next "- id:" entry.
       const block = /-\s*id:\s*agent-default-model\b([\s\S]*?)(?:\n\s*-\s*id:|$)/.exec(text)?.[1] ?? '';

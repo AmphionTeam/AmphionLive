@@ -221,6 +221,8 @@ async function checkDsh(installRoot) {
   ]) {
     assert.ok(existsSync(join(packageRoot, path)), `amphionlive-dsh is missing ${path}`);
   }
+  const client = await readFile(join(packageRoot, 'lib/client.js'), 'utf8');
+  assert.equal(/__ModuleLoader__\.load\(\{\s*id:\s*["']([^"']+)["']/.exec(client)?.[1], manifest.name);
   const plugin = await import(pathToFileURL(join(packageRoot, 'dist/index.js')).href);
   assert.equal(plugin.name, 'amphionlive-dsh');
   assert.equal(typeof plugin.apply, 'function');

@@ -686,6 +686,7 @@ describe('amphionlive-dsh plugin composition', () => {
     const owner = await control();
     await gesture('down', 'owner-hold', owner);
     const other = new FakeAgent();
+    Object.defineProperty(other, 'id', {value: 'agent-2'});
     const command = (line: string) =>
       commands.execute(other as never, line, [], new AbortController().signal);
     const before = [...sessionGestures];

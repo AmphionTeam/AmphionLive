@@ -1,3 +1,5 @@
+import type {PastedRequest} from './types.js';
+
 /**
  * Text and images the user sends while talking. The voice model sees each one numbered as it
  * arrives and refers to it as `[paste #n]` or `[image #n]`; the runtime puts the real text and
@@ -59,7 +61,7 @@ export function attachPastes(
   text: string,
   pastes: ReadonlyMap<number, string>,
   delivered: ReadonlySet<number>
-): {text: string; delivered: number[]} {
+): {text: string; delivered: number[]; pasted?: PastedRequest} {
   const named = [...new Set(pasteRefs(text))].filter(n => pastes.has(n));
   const pending = [...pastes.keys()].filter(n => !delivered.has(n) && !named.includes(n));
   const earlier = pending.map(
@@ -68,5 +70,21 @@ export function attachPastes(
   return {
     text: [expandPastes(text, pastes), ...earlier].join('\n\n'),
     delivered: [...named, ...pending],
+    ...(named.length || earlier.length
+      ? {
+          pasted: {
+            request: inlinePastes(text, pastes),
+            ...(earlier.length ? {earlier: earlier.join('\n\n')} : {}),
+          },
+        }
+      : {}),
   };
+}
+
+/**
+ * Substitute each reference in place, including repeats. The replacement callback
+ * keeps indentation, trailing whitespace and literal dollar signs in pasted code.
+ */
+export function inlinePastes(text: string, pastes: ReadonlyMap<number, string>): string {
+  return text.replace(PASTE_REF, (match, digits: string) => pastes.get(Number(digits)) ?? match);
 }

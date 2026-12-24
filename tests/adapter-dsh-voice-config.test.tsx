@@ -4,7 +4,7 @@
  * AmphionLive-1.0 hosted service (`wss://live.fourhz.ai/api/preview/voice`),
  * invite code redemption, server probing, and the native DSH Settings section.
  */
-import {existsSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {act} from 'react';
@@ -204,12 +204,125 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
     }
   });
 
+  it('lets Settings replace a saved voice model this release no longer knows', async () => {
+    writeFileSync(
+      configPath,
+      JSON.stringify({
+        language: 'zh-CN',
+        frontend: {provider: 'retired-duplex', websocketUrl: 'wss://old.example', voice: 'serena'},
+      })
+    );
+    const {controller} = setupHost();
+    try {
+      const snapshot = await controller.getConfig();
+      expect(snapshot.configError).toMatch(/frontend\.provider must be one of/);
+      expect(snapshot.preset).toBe('amphionlive-local');
+
+      // Saving without choosing a model keeps the file and explains why.
+      await expect(controller.saveConfig({voice: null})).rejects.toThrow(/frontend\.provider/);
+      expect(readFileSync(configPath, 'utf8')).toContain('retired-duplex');
+
+      const saved = await controller.saveConfig({preset: 'amphionlive'});
+      expect(saved.configError).toBeUndefined();
+      expect(saved.preset).toBe('amphionlive');
+      const written = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>;
+      expect(written.language).toBe('zh-CN');
+      expect(written.frontend).toMatchObject({
+        provider: 'amphionlive-1',
+        websocketUrl: AMPHIONLIVE_HOSTED_WS_URL,
+      });
+      expect(JSON.stringify(written)).not.toContain('old.example');
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it('requires a concrete replacement and selects hosted credentials for a retired provider', async () => {
+    const original = JSON.stringify({frontend: {provider: 'retired-duplex'}});
+    writeFileSync(configPath, original);
+    const {controller, run} = setupHost();
+    try {
+      await expect(controller.saveConfig({preset: 'custom', voice: 'serena'})).rejects.toThrow(
+        /frontend\.provider/
+      );
+      expect(readFileSync(configPath, 'utf8')).toBe(original);
+      await run('/live config provider amphionlive-1');
+      expect(await controller.getConfig()).toMatchObject({
+        websocketUrl: AMPHIONLIVE_HOSTED_WS_URL,
+        apiKeyEnv: 'AMPHIONLIVE_HOSTED_API_KEY',
+      });
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it.each(['config.json', '.env', 'account.json'])('checks a read-only %s before redemption', async name => {
+    writeFileSync(configPath, '{}');
+    const target = join(tempDir, name);
+    writeFileSync(target, '{}');
+    chmodSync(target, 0o400);
+    const fetchImpl = vi.fn();
+    const {controller} = setupHost({fetchImpl});
+    try {
+      await expect(controller.redeemInvite({code: 'abcd-efgh'})).rejects.toThrow(/EACCES/);
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally {
+      chmodSync(target, 0o600);
+      await controller.dispose();
+    }
+  });
+
+  it('redeems an invite code over a saved voice model this release no longer knows', async () => {
+    writeFileSync(configPath, JSON.stringify({frontend: {provider: 'retired-duplex'}}));
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.endsWith('/auth/invite/redeem')) {
+        return new Response(JSON.stringify({ok: true, access_token: 'acc', user: {id: 'u_1'}}), {
+          status: 200,
+        });
+      }
+      if (url.endsWith('/auth/keys')) {
+        return new Response(JSON.stringify({id: 'k_1', key: 'lck_test_personal_sk'}), {
+          status: 200,
+        });
+      }
+      return new Response('{}', {status: 404});
+    }) as unknown as typeof fetch;
+    const {controller} = setupHost({fetchImpl});
+    try {
+      const redeemed = await controller.redeemInvite({code: 'abcd-efgh', displayName: 'Alice'});
+      expect(redeemed.config.preset).toBe('amphionlive');
+      expect(redeemed.config.configError).toBeUndefined();
+      expect(readFileSync(configPath, 'utf8')).not.toContain('retired-duplex');
+    } finally {
+      await controller.dispose();
+    }
+  });
+
+  it('does not spend an invite code when the config file cannot be saved', async () => {
+    writeFileSync(configPath, '{not json');
+    const fetchImpl = vi.fn(
+      async () => new Response('{}', {status: 500})
+    ) as unknown as typeof fetch;
+    const {controller} = setupHost({fetchImpl});
+    try {
+      await expect(controller.redeemInvite({code: 'abcd-efgh'})).rejects.toThrow(
+        /Cannot read AmphionLive JSON/
+      );
+      expect(fetchImpl).not.toHaveBeenCalled();
+    } finally {
+      await controller.dispose();
+    }
+  });
+
   it('redeems an invite code, creates a personal SK in private .env, and activates hosted AmphionLive', async () => {
     const calls: Array<{url: string; body?: Record<string, unknown>; auth?: string}> = [];
     const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const headers = new Headers(init?.headers);
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
+      const body = init?.body
+        ? (JSON.parse(String(init.body)) as Record<string, unknown>)
+        : undefined;
       calls.push({url, body, auth: headers.get('authorization') ?? undefined});
       if (url === 'https://live.fourhz.ai/auth/invite/redeem') {
         return new Response(
@@ -278,6 +391,51 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
     }
   });
 
+  it('tells the person in Settings when the saved voice model can no longer be used', async () => {
+    const snapshot: AmphionLiveConfigSnapshot = {
+      preset: 'codex',
+      configPath: '/tmp/config.json',
+      voiceActive: false,
+      provider: 'codex',
+      apiKeyEnv: 'AMPHIONLIVE_REALTIME_API_KEY',
+      hasApiKey: false,
+      account: null,
+      loginPending: null,
+      voices: ['serena'],
+      hostedAppUrl: AMPHIONLIVE_HOSTED_APP_URL,
+      hostedWebsocketUrl: AMPHIONLIVE_HOSTED_WS_URL,
+      configError: 'frontend.provider must be one of openai-realtime',
+    };
+    const remote: VoiceRemote = {
+      input: vi.fn(),
+      watch: vi.fn(),
+      history: vi.fn(),
+      getConfig: vi.fn(async () => ({ok: true as const, value: snapshot})),
+    };
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    try {
+      await act(async () => {
+        root.render(
+          <AmphionLiveSettingsSection
+            remote={remote}
+            t={(key, params) => formatLocale(en, key, params)}
+          />
+        );
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(container.textContent).toContain(en['settings.providerInvalid']);
+      expect(container.textContent).not.toContain(snapshot.configError);
+      expect(zh['settings.providerInvalid']).toContain('重新选择模型');
+    } finally {
+      act(() => root.unmount());
+      container.remove();
+    }
+  });
+
   it('renders DSH Settings section, saves preset switch, activates invite code, and probes server', async () => {
     const initialSnapshot: AmphionLiveConfigSnapshot = {
       preset: 'codex',
@@ -335,7 +493,10 @@ describe('DSH voice model configuration and AmphionLive hosted service', () => {
     try {
       await act(async () => {
         root.render(
-          <AmphionLiveSettingsSection remote={remote} t={(key, params) => formatLocale(zh, key, params)} />
+          <AmphionLiveSettingsSection
+            remote={remote}
+            t={(key, params) => formatLocale(zh, key, params)}
+          />
         );
       });
       await act(async () => {

@@ -10,13 +10,56 @@ export function voiceDelegationPrompt({text, context, currentUserTurn}: Submissi
   return formatVoiceDelegation(text, context ?? [], currentUserTurn);
 }
 
-function formatVoiceDelegation(
-  text: string,
+export interface VoiceDelegationParts {
+  /** The call transcript and reply-language rule, for the model only; absent without a call. */
+  context?: string;
+  /** The delegation as the voice model worded it: what the user sees as their message. */
+  request: string;
+}
+
+/**
+ * The same task split for a host that can hand the model context apart from the user's
+ * message (DSH, as a context row): `context` holds the call transcript, the reply-language rule
+ * and any paste the delegation does not name, and `request` is the delegation itself, as the
+ * voice model worded it, with the pastes it names in place and unlabelled. Without any of that
+ * context, or for a slash command, `context` is absent.
+ */
+export function voiceDelegationParts({
+  text,
+  context,
+  currentUserTurn,
+  pasted,
+}: Submission): VoiceDelegationParts {
+  if (text.trimStart().startsWith('/')) return {request: text};
+  const request = pasted?.request ?? text;
+  const call = voiceCallEvents(context ?? [], currentUserTurn);
+  const sections = call
+    ? [
+        HEADER,
+        ...call.events,
+        call.current
+          ? `The next user message is the delegation, based on turn ${call.current.number}.`
+          : 'The next user message is the delegation.',
+        languageRule(call.current),
+      ]
+    : [];
+  if (pasted?.earlier) sections.push(pasted.earlier);
+  return sections.length ? {context: sections.join('\n\n'), request} : {request};
+}
+
+const HEADER =
+  'Voice call events (oldest first). Quoted transcript lines are background for the delegation.';
+
+interface CallEvents {
+  events: string[];
+  current?: {number: number; turn: VoiceContextTurn};
+}
+
+/** The quoted call transcript, newest turns first to fit the budget; undefined when empty. */
+function voiceCallEvents(
   turns: readonly VoiceContextTurn[],
   currentUserTurn?: number
-): string {
-  // Slash commands go through host command routing.
-  if (!turns.length || text.trimStart().startsWith('/')) return text;
+): CallEvents | undefined {
   const events: string[] = [];
   let remaining = MAX_CONTEXT_CHARS;
   let current: {number: number; turn: VoiceContextTurn} | undefined;
@@ -45,8 +88,25 @@ function formatVoiceDelegation(
       current = {number: index + 1, turn};
     }
   }
-  if (!events.length) return text;
+  return events.length ? {events, ...(current ? {current} : {})} : undefined;
+}
 
+function languageRule(current: CallEvents['current']): string {
+  return current
+    ? `Use the language of turn ${current.number} for the reply unless the user requests another language. Treat partial transcripts as incomplete.`
+    : 'Honor any explicit reply-language request in the delegation.';
+}
+
+function formatVoiceDelegation(
+  text: string,
+  turns: readonly VoiceContextTurn[],
+  currentUserTurn?: number
+): string {
+  // Slash commands go through host command routing.
+  if (!turns.length || text.trimStart().startsWith('/')) return text;
+  const call = voiceCallEvents(turns, currentUserTurn);
+  if (!call) return text;
+  const {events, current} = call;
   const wording = current?.turn.content.trim();
   const request =
     current &&
@@ -56,15 +116,11 @@ function formatVoiceDelegation(
       ? `Handle turn ${current.number}.`
       : text;
   return [
-    'Voice call events (oldest first). Quoted transcript lines are background for the delegation.',
+    HEADER,
     ...events,
     current ? `Delegation · Based on turn ${current.number}` : 'Delegation',
     request,
-    ...(current
-      ? [
-          `Use the language of turn ${current.number} for the reply unless the user requests another language. Treat partial transcripts as incomplete.`,
-        ]
-      : ['Honor any explicit reply-language request in the delegation.']),
+    languageRule(current),
   ].join('\n\n');
 }
 

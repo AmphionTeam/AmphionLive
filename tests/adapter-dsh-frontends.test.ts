@@ -84,17 +84,26 @@ it('sends short composer text and long-paste notices on the AmphionLive-1.0 wire
       }
     },
   };
+  let frontendConfig: {voice?: string} | undefined;
   const controller = new AmphionLiveController(ctx, {
     createAudioEngine: () => audio,
     realtime: {provider: 'amphionlive-1', websocketUrl: 'ws://test/'},
-    createFrontendProvider: () =>
-      new AmphionLiveDuplexFrontend({websocketUrl: 'ws://test/'}, 'delegation', () => socket),
+    createFrontendProvider: config => {
+      frontendConfig = config;
+      return new AmphionLiveDuplexFrontend(
+        {websocketUrl: 'ws://test/'},
+        'delegation',
+        () => socket
+      );
+    },
   });
   commands.register(liveCommand(controller));
   const run = (command: string) =>
     commands.execute(owner, command, [], new AbortController().signal);
   try {
     await controller.startOwned(owner);
+    // No voice configured: the server's own, never OpenAI's `marin`.
+    expect(frontendConfig?.voice).toBe('default');
     const voiceSessionId = controller.runtime.viewFor(agent.id).voiceSessionId!;
     const input = (text: string) => controller.receiveInput(owner, {voiceSessionId, text});
     expect(controller.runtime.viewFor(agent.id).acceptsText).toBe(true);
@@ -131,7 +140,10 @@ it('sends short composer text and long-paste notices on the AmphionLive-1.0 wire
     expect(input('the stack trace')).toBe(true);
     const talking = Buffer.alloc(32000);
     for (let offset = 0; offset < talking.length; offset += 2) talking.writeInt16LE(8000, offset);
-    audio.emitTransport({type: 'data', message: {type: 'audio.input', audio: talking.toString('base64')}});
+    audio.emitTransport({
+      type: 'data',
+      message: {type: 'audio.input', audio: talking.toString('base64')},
+    });
     expect(sent.filter(item => item.type === 'input.text').at(-1)).toEqual({
       type: 'input.text',
       role: 'user',
@@ -148,7 +160,13 @@ it('sends short composer text and long-paste notices on the AmphionLive-1.0 wire
       }),
     });
     await vi.waitFor(() => expect(agent.followups).toHaveLength(1));
-    expect(agent.followups[0].content[0].text).toContain('Pasted text #2:\n' + long);
+    // The chat shows the paste as the user sent it; the earlier ones reach the agent as context.
+    const shown = agent.followups[0].content[0].text;
+    expect(shown).toContain(long);
+    expect(shown).not.toContain('Pasted text');
+    expect(agent.injected.at(-1)?.content[0].text).toContain(
+      'Pasted text #3 (sent earlier in this conversation):\nthe stack trace'
+    );
 
     await run('/live text off');
     expect(controller.runtime.viewFor(agent.id).acceptsText).toBeFalsy();

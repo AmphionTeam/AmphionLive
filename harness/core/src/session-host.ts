@@ -54,6 +54,14 @@ export interface FrontendChoice {
   voice?: string;
 }
 
+/**
+ * Whether a session on this transport records audio on real devices: the audio engine records
+ * only on WebRTC, the default when a frontend names no transport.
+ */
+export function recordsAudio(transport: AudioTransportMode | undefined): boolean {
+  return transport === undefined || transport === 'webrtc';
+}
+
 /** Everything a host decides about one voice session; `startLiveSession` does the rest. */
 export interface LiveSessionPlan {
   harness: HarnessAdapter;
@@ -67,10 +75,13 @@ export interface LiveSessionPlan {
   /**
    * Wraps the provider before the session uses it, such as with a voice log,
    * and attaches a recorder. Returns where raw audio is recorded, if anywhere.
+   * `transport` is the frontend's, undefined for the engine's WebRTC default:
+   * see `recordsAudio`.
    */
   observe?(
     audio: AudioEngine,
-    provider: RealtimeProvider
+    provider: RealtimeProvider,
+    transport: AudioTransportMode | undefined
   ): {
     provider: RealtimeProvider;
     recordDir?: string;
@@ -175,7 +186,7 @@ async function startAttempt(plan: LiveSessionPlan): Promise<StartedSession> {
     if (frontend.transport) {
       audio.setTransportMode?.(frontend.transport.mode, frontend.transport.outputSampleRate);
     }
-    const observed = plan.observe?.(audio, provider);
+    const observed = plan.observe?.(audio, provider, frontend.transport?.mode);
     if (observed) provider = observed.provider;
     const selection = observed?.recordDir
       ? {...deviceSelection, recordDir: observed.recordDir}

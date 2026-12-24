@@ -1,5 +1,19 @@
 const {readFileSync, writeFileSync, mkdirSync, renameSync} = require('node:fs');
-const {dirname} = require('node:path');
+const {dirname, join, resolve} = require('node:path');
+
+/**
+ * Where the pet keeps its position: the folder the host passes (under its DSH_HOME), else
+ * `~/.dsh/amphionlive-desktop`. The files of earlier versions, which always used `~/.dsh`, are
+ * only read, while the new file does not exist yet; they are never moved or removed.
+ */
+function positionFiles(dataDir, home) {
+  const defaultDir = join(home, '.dsh', 'amphionlive-desktop');
+  const dir = dataDir ? resolve(dataDir) : defaultDir;
+  const file = join(dir, 'position.json');
+  const fallbacks = [join(defaultDir, 'position.json'), join(home, '.dsh', 'livecode-desktop', 'position.json')]
+    .filter(path => path !== file);
+  return {dir, file, fallbacks};
+}
 
 /** Clamp the complete pet window to the nearest available monitor work area. */
 function visiblePosition(position, size, areas) {
@@ -26,4 +40,4 @@ function savePosition(path, position) {
   writeFileSync(path + '.tmp', JSON.stringify(position), {mode: 0o600});
   renameSync(path + '.tmp', path);
 }
-module.exports = {visiblePosition, loadPosition, savePosition};
+module.exports = {visiblePosition, loadPosition, savePosition, positionFiles};
