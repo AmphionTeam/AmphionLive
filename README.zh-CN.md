@@ -37,9 +37,14 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 - **2026-12-16** 受 [SkyDive](https://openai.com/zh-Hans-CN/index/meet-skydive/) 和 OpenSkydive 等开源项目启发，我们推出了 **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** 和 [macOS 桌面端研究演示](docs/get-started/hosts/desktop.md)。
   在一次“打开 GitHub”的测试中，从说完指令到收到完整的工具调用只用了约 [**0.7 秒**](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison)。[图解工作原理](docs/architecture/desktop.md)
 
+<details>
+<summary><b>点击查看演示视频</b></summary>
+
 请打开下方视频的声音，听听演示中的语音指令。
 
 https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
+
+</details>
 
 > [!WARNING]
 > 这是用于展示低延迟语音操控的研究预览版。我们仅在 Chrome 中测试了完整的演示流程。
