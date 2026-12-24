@@ -44,7 +44,7 @@ AmphionLive is an open stack for full-duplex voice agents:
 - **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) (1.7B, 4B, 9B) and [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md) (9B) now offer first-party support for fast, full-duplex voice inference with **AmphionLive-1.0**.
 
   <details>
-  <summary><b>Click to reveal the Trio Engine demo video</b></summary>
+  <summary><b>Click to reveal the AmphionLive–Trio Engine multiplexing demo</b></summary>
 
   https://github.com/user-attachments/assets/1b49b021-888f-4062-ba9c-09c6aa925a33
 
@@ -54,7 +54,7 @@ AmphionLive is an open stack for full-duplex voice agents:
   Latency from the end of a request to a complete tool call was as low as **0.7s**. [Setup guide](docs/get-started/hosts/desktop.md) · [How it works](docs/architecture/desktop.md)
 
   <details>
-  <summary><b>Click to reveal the VoiceControl demo video</b></summary>
+  <summary><b>Click to reveal the AmphionLive-VoiceControl demo video</b></summary>
 
   https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
 
