@@ -34,6 +34,13 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 
 - **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html)（1.7B、4B、9B）和 [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)（9B）现已原生支持 **AmphionLive-1.0** 的高速全双工语音推理。
 
+  <details>
+  <summary><b>点击展开 Trio Engine 演示视频</b></summary>
+
+  https://github.com/user-attachments/assets/1b49b021-888f-4062-ba9c-09c6aa925a33
+
+  </details>
+
 - **2026-12-16** 受 [SkyDive](https://openai.com/zh-Hans-CN/index/meet-skydive/) 和 OpenSkydive 等开源项目启发，我们推出了 **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** 和 [macOS 桌面端研究演示](docs/get-started/hosts/desktop.md)。
   在一次“打开 GitHub”的测试中，从说完指令到收到完整的工具调用只用了约 [**0.7 秒**](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison)。[图解工作原理](docs/architecture/desktop.md)
 
