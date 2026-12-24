@@ -7,13 +7,14 @@
 [![AmphionLive 技术报告（arXiv）][report-shield]][report-link]
 [![EmiliaDuplex 数据集][dataset-shield]][dataset-link]
 [![][hf-shield]][hf-link]
+[![在 X 上关注 AmphionTeam][x-shield]][x-link]
 <!-- [![Discord | Amphion][discord-shield]][discord-link] -->
 
 [<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
 
 **Open Source, Open Mic. Talk Freely, Run Locally.**
 
-一款开源的全双工语音交互智能体。它边说边听，你可以随时打断、调整方向或打字补充。它可以聊天、调用工具，像 [SkyDive](https://openai.com/zh-Hans-CN/index/meet-skydive/) 一样操作图形界面，也能把任务交给 DeepSeek Harness、Claude Code、Pi 和 Codex CLI。模型、数据和 Harness 全部开源。
+一款开源的全双工语音交互智能体。它边说边听，你可以随时打断、调整方向或打字补充。它可以聊天、调用工具、操作图形界面，也能把任务交给 DeepSeek Harness、Claude Code、Pi 和 Codex CLI。模型、数据和 Harness 全部开源。
 
 <!--
 AmphionLive 是 [Amphion][amphion-link]（开源音频、音乐与语音生成工具包）的一部分。
@@ -31,12 +32,26 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 
 ## 动态
 
-- **2026-12-16** 受 [SkyDive](https://openai.com/zh-Hans-CN/index/meet-skydive/) 和 OpenSkydive 等开源项目启发，我们推出了 **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** 和 [macOS 桌面端研究演示](docs/get-started/hosts/desktop.md)。
+- **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html)（1.7B、4B、9B）和 [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)（9B，高并发）现已**原生支持** AmphionLive-1.0！
+
+  <details>
+  <summary><b>点击展开 AmphionLive 在 Trio Engine 上的多路并发演示</b></summary>
+
+  https://github.com/user-attachments/assets/1b49b021-888f-4062-ba9c-09c6aa925a33
+
+  </details>
+
+- **2026-12-16** 受 SkyDive 和 OpenSkydive 等开源项目启发，我们推出了 **AmphionLive-VoiceControl-9B** 和 macOS 桌面端研究演示。
   在一次“打开 GitHub”的测试中，从说完指令到收到完整的工具调用只用了约 [**0.7 秒**](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison)。[图解工作原理](docs/architecture/desktop.md)
 
-请打开下方视频的声音，听听演示中的语音指令。
+  <details>
+  <summary><b>点击展开 AmphionLive-VoiceControl 演示视频</b></summary>
 
-https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
+  请打开下方视频的声音，听听演示中的语音指令。
+
+  https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
+
+  </details>
 
 > [!WARNING]
 > 这是用于展示低延迟语音操控的研究预览版。我们仅在 Chrome 中测试了完整的演示流程。
@@ -44,7 +59,7 @@ https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
 > 在其他应用或场景中使用时，可能需要自行[调整提示词](docs/get-started/hosts/desktop.md#customize-the-prompt)。
 
 - **2026-12-09** 我们的 [AmphionLive 技术报告][report-link]已在 arXiv 发布。报告介绍了 EmiliaDuplex 数据集、全双工模型的训练与评测，以及语音智能体如何在对话过程中将任务交给后端智能体。
-  我们也改进了[在线演示][live-link]的体验。编程智能体在构建时，你会听到模型更频繁地汇报进度，现在也可以在**普通通话**中查看编程界面。
+  我们也改进了[在线演示][live-link]的体验。
 - **2026-12** AmphionLive-1.0 在 Hugging Face 发布，共四个尺寸：[9B][model-9b]、[4B][model-4b]、[1.7B][model-1.7b]、[0.6B][model-0.6b]。请打开下方视频的声音，听听演示中的对话。
 
 https://github.com/user-attachments/assets/874987d0-acb4-4946-89c9-64e7b83bfd75
@@ -155,13 +170,13 @@ pnpm audio:package          # 为本机构建音频引擎
 | 方式 | 需要 | 指南 |
 | --- | --- | --- |
 | AmphionLive-1.0，使用 FourHz 免费 API | 在[在线演示][live-link]领取免费密钥，无需自备 GPU。 | [分步配置免费 API](docs/get-started/fourhz.md) |
-| AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。单路通话，空闲 16 GiB 可从 1.7B + NF4 Talker 起步，32 GiB 可选 9B BF16。空闲 24 GiB 时，使用 AmphionLive 的 SGLang-Omni 集成可选预量化的 9B FP8 Thinker（A100 实测峰值 22.83 GiB）。使用原生服务可选 4B BF16（19.9 GiB）。 | [按显存选配置，含 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [部署指南](model_serving/README.md#quick-start) |
+| AmphionLive-1.0，部署在你的 GPU 服务器 | 可通过 SSH 连接的 Linux 服务器，配一张 NVIDIA GPU。单路通话时，空闲显存 16 GiB 可选 1.7B + NF4 Talker，24 GiB 可选 4B BF16，32 GiB 可选 9B BF16。 | [按空闲显存选配置](model_serving/README.md#choose-settings-for-your-gpu) · [部署指南](model_serving/README.md#quick-start) |
 | AmphionLive-1.0，跑在你的 Mac 上 | Apple Silicon、macOS 14+、至少 16 GB 统一内存。推荐使用 9B 搭配 Kokoro。 | [Mac](mac/README.md) |
 | 私有 AmphionLive 服务 | 向服务管理员获取 WebSocket 地址和所需的密钥。 | [在本机网页端连接](docs/get-started/hosts/web.md#connect-a-model) |
 | 云端 Realtime 模型（仅限智能体插件） | OpenAI 或 DashScope 的 API Key，或 ChatGPT 语音登录 | [语音前端](docs/user-guide/voice-frontends.md) |
 
-要在单张 NVIDIA GPU 上用 AmphionLive-1.0 9B BF16 同时处理多路通话，可参考
-[Trio Engine 部署指南](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)和[单卡 A100 实测结果](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream)。
+- [Trio Engine 部署指南](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md) — 在单张 NVIDIA GPU 上用 9B BF16 同时处理多路通话。[单卡 A100 实测结果](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream)
+- [SGLang-Omni 部署指南](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) — 通过 `/v1/realtime` 提供 1.7B、4B、9B 或 9B FP8 推理服务。
 
 **3. 开始对话。**
 
@@ -188,7 +203,7 @@ pnpm audio:package          # 为本机构建音频引擎
 | [AmphionLive-1.0-0.6B][model-0.6b] | [Colab](https://colab.research.google.com/drive/1Ctn2kKpNwNw8SevvAV_IpPmnAfleW3Nd) | Qwen3-0.6B | 尚未验证 | 仅 GPU | 模型规模与消融研究 |
 
 - **VoiceControl** 演示使用 BF16 权重。显存取自单卡 A100 [语音回放测试](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison)的最高采样值，每 0.5 秒采样一次。另有 [FP8 权重][vc-fp8]。
-- **AmphionLive-1.0** 的两项显存数值分别对应 BF16 和 NF4 Talker。我们在一张 80 GB A100 上记录了从启动服务到完成一次流式语音回复的显存峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。[9B FP8 的 22.83 GiB 峰值](docs/models/amphionlive1/sglang-omni.md#single-gpu-9b-fp8) 来自单独的 SGLang-Omni 单路通话测试。表中未列出原生服务的 FP16 或 FP8 数据。[按空闲显存选配置，含 FP8 选项](model_serving/README.md#choose-settings-for-your-gpu)
+- **AmphionLive-1.0** 的两项显存数值分别对应 BF16 和 NF4 Talker。我们在一张 80 GB A100 上记录了从启动服务到完成一次流式语音回复的显存峰值。两组都使用 BF16 Thinker，后一组将 Talker 的注意力层和 MLP 权重量化为 4-bit NF4。表中未列出原生服务的 FP16 或 FP8 数据。[按空闲显存选配置](model_serving/README.md#choose-settings-for-your-gpu)
 - **Mac** 上的三个 AmphionLive-1.0 MLX 版本均默认使用 Kokoro 合成语音。表中为 24 GB M4 上短回复的 MLX 峰值内存。使用 9B 生成一段 84 秒的长回复时，整个进程的内存占用峰值约为 11.1 GiB。安装及离线下载步骤见 [Mac 快速上手](mac/README.md#quick-start)。
 - **AmphionLive-1.0 的四个尺寸**共用 [AmphionLive-1.0-Talker][talker-link]。编程插件通过 `amphionlive-1` 将任务委派给你的智能体。只想语音问答时，请使用[网页端](docs/get-started/hosts/web.md#run-it)。
 
@@ -198,15 +213,6 @@ pnpm audio:package          # 为本机构建音频引擎
 
 - **交互框架**（[`harness/`](harness/)）包含编程智能体插件、Rust 音频引擎、浏览器客户端、本机配置页和 macOS 应用。
 - **模型服务**（[`model_serving/`](model_serving/)）支持 AmphionLive-1.0 和 [AmphionLive-VoiceControl-9B](model_serving/voice_control/README.md)。可以通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接远程 GPU 进行推理。
-
-| 组件 | 运行位置 | 需要 |
-| --- | --- | --- |
-| 编程智能体（Claude Code、Codex CLI、Pi 或 DSH） | 你的电脑 | 智能体本身，以及它自己的模型和账号 |
-| AmphionLive 插件和音频引擎 | 你的电脑：Linux x64、macOS arm64，或 Windows x64（DSH；Windows 终端智能体用 WSL 2） | Node.js 22.19+、pnpm；构建音频引擎需要 Rust |
-| 浏览器客户端和本机配置页 | 你的电脑 | Node.js 和浏览器 |
-| [桌面端语音控制](docs/architecture/desktop.md) | 你的 Mac | macOS 14+，网页控制台需要 Node.js 22.19+，实时对话需要 VoiceControl 服务或[托管模型适配器](model_serving/voice_control/HOSTED.md) |
-| AmphionLive-1.0 服务 | GPU 服务器，通过 [SSH 隧道](model_serving/README.md#5-the-ssh-tunnel)连接 | Linux，一张 PyTorch 能识别的 NVIDIA GPU，按[所选配置](model_serving/README.md#choose-settings-for-your-gpu)预留空闲显存 |
-| 云端 Realtime 接口（可选） | 服务商的服务器 | 该服务商的账号和 API Key |
 
 更多细节见[架构总览](docs/architecture/overview.md)。
 
@@ -252,6 +258,8 @@ AmphionLive 的代码和模型权重采用 [Apache License 2.0](LICENSE)。各�
 [discord-shield]: https://img.shields.io/badge/Discord-Amphion-5865F2?style=flat-square&labelColor=000000&logo=discord&logoColor=white
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [live-link]: https://amphionlive.github.io/
+[x-link]: https://x.com/realamphion
+[x-shield]: https://img.shields.io/badge/AmphionTeam-000000?style=flat-square&logo=x&logoColor=white
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex

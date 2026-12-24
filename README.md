@@ -1,19 +1,23 @@
+
+
+
 <div align="center">
 
 # <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/amphionlive-wordmark-white.svg"><img src="docs/assets/amphionlive-wordmark-ink.svg" width="380" alt="AmphionLive"></picture>
 
-**English** · [Chinese](./README.zh-CN.md)
+**English** · [中文](./README.zh-CN.md)
 
 [![AmphionLive Tech Report on arXiv][report-shield]][report-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
 [![][hf-shield]][hf-link]
+[![AmphionTeam on X][x-shield]][x-link]
 <!-- [![Discord | Amphion][discord-shield]][discord-link] -->
 
 [<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
 
 **Open Source, Open Mic. Talk Freely, Run Locally.**
 
-An open-source full-duplex voice interaction agent—it listens while it speaks, so you can interrupt, steer, or type mid-sentence while it chats, calls tools, controls the GUI like [SkyDive](https://openai.com/index/meet-skydive/), or delegates tasks to DeepSeek Harness, Claude Code, Pi, and Codex CLI. Open models, data, and harness.
+An open-source full-duplex voice interaction agent—it listens while it speaks, so you can interrupt, steer, or type mid-sentence while it chats, calls tools, controls the GUI, or delegates tasks to DeepSeek Harness, Claude Code, Pi, and Codex CLI. Open models, data, and harness.
 
 <!--
 Part of [Amphion][amphion-link], the open-source toolkit for audio, music and speech generation. 
@@ -37,15 +41,28 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 ## News
 
-- **2026-12-16** Inspired by [SkyDive](https://openai.com/index/meet-skydive/) and open-source projects like OpenSkydive, we built **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** and [AmphionLive for macOS Desktop](docs/get-started/hosts/desktop.md).
+- **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) (1.7B, 4B, 9B) and [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md) (9B, high concurrency) now offer **first-party support** for AmphionLive-1.0!
+
+  <details>
+  <summary><b>Click to reveal the AmphionLive–Trio Engine multiplexing demo</b></summary>
+
+  https://github.com/user-attachments/assets/1b49b021-888f-4062-ba9c-09c6aa925a33
+
+  </details>
+
+- **2026-12-16** Inspired by SkyDive and open-source projects like OpenSkydive, we built **AmphionLive-VoiceControl-9B** and AmphionLive for macOS Desktop.
   Latency from the end of a request to a complete tool call was as low as **0.7s**. [Setup guide](docs/get-started/hosts/desktop.md) · [How it works](docs/architecture/desktop.md)
 
-https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
+  <details>
+  <summary><b>Click to reveal the AmphionLive-VoiceControl demo video</b></summary>
+
+  https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
+
+  </details>
 
 - **2026-12-09** Our [AmphionLive technical report][report-link] is now on arXiv. It describes the EmiliaDuplex dataset,
   how we train and evaluate the full-duplex models, and how the voice agent delegates tasks while you speak.
-  We also improved the experience of our [live demo][live-link]. You’ll hear more progress updates from the
-  model while the coding agent builds, and you can now view the coding UI in **General call**.
+  We also improved the experience of our [live demo][live-link].
 - **2026-12** AmphionLive-1.0 is out on Hugging Face in four sizes: [9B][model-9b], [4B][model-4b], [1.7B][model-1.7b]
   and [0.6B][model-0.6b].
 
@@ -169,14 +186,13 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 | Option | What you need | Guide |
 | --- | --- | --- |
 | AmphionLive-1.0 via the free FourHz API | A free key from the [live demo][live-link]. No GPU required. | [Set up the free API step by step](docs/get-started/fourhz.md) |
-| AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free or 9B BF16 at 32 GiB. At 24 GiB, use the prequantized 9B FP8 Thinker with the AmphionLive SGLang-Omni integration (22.83 GiB peak on A100), or 4B BF16 on the native server (19.9 GiB). | [Settings by free VRAM, including 9B FP8](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
+| AmphionLive-1.0 on your GPU server | Linux, one NVIDIA GPU and SSH access. For one call, start with 1.7B + NF4 Talker at 16 GiB free, 4B BF16 at 24 GiB or 9B BF16 at 32 GiB. | [Settings by free VRAM](model_serving/README.md#choose-settings-for-your-gpu) · [Server setup](model_serving/README.md#quick-start) |
 | AmphionLive-1.0 on your Mac | Apple Silicon, macOS 14+, 16 GB or more. We recommend 9B with Kokoro. | [Mac](mac/README.md) |
 | A private AmphionLive server | Ask your server administrator for the WebSocket address and any required key. | [Connect in AmphionLive Web](docs/get-started/hosts/web.md#connect-a-model) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
-For concurrent AmphionLive-1.0 9B BF16 calls on one NVIDIA GPU, see the
-[Trio Engine setup guide](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)
-and [single-A100 results](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream).
+- [Trio Engine cookbook](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md) — Run concurrent 9B BF16 calls on one NVIDIA GPU. [Single-A100 results](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream)
+- [SGLang-Omni cookbook](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) — Serve 1.7B, 4B, 9B or 9B FP8 over `/v1/realtime`.
 
 **3. Start talking.**
 
@@ -208,15 +224,6 @@ The repository holds both halves:
 
 - **The harness** ([`harness/`](harness/)) includes the coding agent plugins, Rust audio engine, browser client, setup page and macOS app.
 - **Model serving** ([`model_serving/`](model_serving/)) includes servers for AmphionLive-1.0 and [AmphionLive-VoiceControl-9B](model_serving/voice_control/README.md). You can run inference on a remote GPU over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel).
-
-| Part | Runs on | Needs |
-| --- | --- | --- |
-| Your coding agent (Claude Code, Codex CLI, Pi or DSH) | Your computer | The agent, with its own model and account |
-| AmphionLive plugin and audio engine | Your computer: Linux x64, macOS arm64, or Windows x64 for DSH (terminal agents on Windows: WSL 2) | Node.js 22.19+ and pnpm; Rust to build the audio engine |
-| Browser client and setup page | Your computer | Node.js and a browser |
-| [Desktop voice control](docs/architecture/desktop.md) | Your Mac | macOS 14+, Node.js 22.19+ for Web controls, and a VoiceControl server or [hosted adapter](model_serving/voice_control/HOSTED.md) for live sessions |
-| AmphionLive-1.0 server | GPU server, reached over an [SSH tunnel](model_serving/README.md#5-the-ssh-tunnel) | Linux, an NVIDIA GPU accessible to PyTorch, and [enough free VRAM for the chosen settings](model_serving/README.md#choose-settings-for-your-gpu) |
-| Cloud realtime API (optional) | The provider's servers | An account and API key with that provider |
 
 Details: [architecture overview](docs/architecture/overview.md).
 
@@ -263,6 +270,8 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [discord-shield]: https://img.shields.io/badge/Discord-Amphion-5865F2?style=flat-square&labelColor=000000&logo=discord&logoColor=white
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [live-link]: https://amphionlive.github.io/
+[x-link]: https://x.com/realamphion
+[x-shield]: https://img.shields.io/badge/AmphionTeam-000000?style=flat-square&logo=x&logoColor=white
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex

@@ -36,15 +36,17 @@ Contents: [Quick start](#quick-start) · [1. GPU sizing](#1-gpu-requirements-and
 [10. Code map](#10-code-map)
 
 Deep dives: [batched engine](../docs/models/amphionlive1/batched-engine.md) ·
-[SGLang-Omni](../docs/models/amphionlive1/sglang-omni.md) ·
 [long sessions](../docs/models/amphionlive1/long-session.md) ·
 [conversation runtime](../docs/models/amphionlive1/conversation-runtime.md)
 
 ## Quick start
 
-Launches a single-session **AmphionLive-1.0-9B** BF16 server (requires ≥ 32 GiB free VRAM;
-for 16–28 GiB GPUs, pick a smaller checkpoint or quantization under
-[Choose settings for your GPU](#choose-settings-for-your-gpu) first).
+For 1.7B, 4B, 9B or 9B FP8 on SGLang-Omni, follow the
+[SGLang-Omni cookbook](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html).
+
+The native server below runs **AmphionLive-1.0-9B** BF16 for one call and requires at
+least 32 GiB of free VRAM. For 16–28 GiB GPUs,
+[choose a smaller checkpoint or quantization](#choose-settings-for-your-gpu) first.
 
 1. On the GPU node, clone the repo and download a merged checkpoint plus the shared encoder
    and Talker (install `huggingface_hub[cli]` if `hf` is missing):
@@ -103,7 +105,7 @@ see also the [model table](../README.md#models)).
 | 8–12 GiB | Use a remote GPU server or [Apple Silicon Mac](../mac/README.md) | — |
 | 16 GiB | 1.7B + 4-bit NF4 Talker (`batched_server`) | 13.3 GiB |
 | 20 GiB | 4B + 4-bit NF4 Talker (`batched_server`) | 18.0 GiB |
-| 24 GiB | [9B FP8 Thinker](https://huggingface.co/AmphionLive/AmphionLive-1.0-9B-FP8) on SGLang-Omni, or 4B BF16 native | 22.83 GiB / 19.9 GiB |
+| 24 GiB | 4B BF16 | 19.9 GiB |
 | 28 GiB | 9B + 4-bit NF4 Talker (idle GPU), or 4B BF16 for headroom | 26.5 GiB / 19.9 GiB |
 | 32 GiB+ | 9B BF16; for multiple callers, raise `--max-sessions` and measure | 28.4 GiB |
 
@@ -116,12 +118,6 @@ python -m amphionlive1.batched_server --checkpoint /path/to/checkpoint \
   --max-sessions 1 --max-slots 8192 --talker-procs 1 --talker-mode thread \
   --batched-dots --batched-dit --dit-rows 1 --dit-patches 64 --no-user-asr
 ```
-
-For **9B FP8 on 24 GiB**, download the prequantized FP8 Thinker and set `quantization: fp8`
-with `max_sessions: 1` in [SGLang-Omni](../docs/models/amphionlive1/sglang-omni.md)
-(measured at 22.83 GiB peak on A100 Marlin weight-only FP8; physical 24 GiB cards and
-native FP8 kernels need separate verification, and the AmphionLive SGLang-Omni branch
-currently requires repository access).
 
 ## 2. Python environment
 
