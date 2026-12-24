@@ -191,8 +191,8 @@ The [full install guide](docs/get-started/from-source.md) has per-host setup and
 | A private AmphionLive server | Ask your server administrator for the WebSocket address and any required key. | [Connect in AmphionLive Web](docs/get-started/hosts/web.md#connect-a-model) |
 | A cloud realtime model (agent plugins only) | An OpenAI or DashScope API key, or the ChatGPT voice login | [Voice frontends](docs/user-guide/voice-frontends.md) |
 
-- [SGLang-Omni cookbook](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) — Serve 1.7B, 4B, 9B or 9B FP8 over `/v1/realtime`.
 - [Trio Engine cookbook](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md) — Run concurrent 9B BF16 calls on one NVIDIA GPU. [Single-A100 results](https://github.com/triody-ai/trio-engine/tree/main/bench/results/amphionlive-9b/stream)
+- [SGLang-Omni cookbook](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) — Serve 1.7B, 4B, 9B or 9B FP8 over `/v1/realtime`.
 
 **3. Start talking.**
 
