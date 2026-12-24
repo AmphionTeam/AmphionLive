@@ -7,10 +7,10 @@
 [![AmphionLive 技术报告（arXiv）][report-shield]][report-link]
 [![EmiliaDuplex 数据集][dataset-shield]][dataset-link]
 [![][hf-shield]][hf-link]
+[![在 X 上关注 AmphionTeam][x-shield]][x-link]
 <!-- [![Discord | Amphion][discord-shield]][discord-link] -->
 
 [<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
-[<img src="https://img.shields.io/badge/AmphionTeam-000000?style=flat-square&amp;logo=x&amp;logoColor=white" width="123" height="23" alt="在 X 上关注 AmphionTeam">][x-link]
 
 **Open Source, Open Mic. Talk Freely, Run Locally.**
 
@@ -37,14 +37,14 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 - **2026-12-16** 受 [SkyDive](https://openai.com/zh-Hans-CN/index/meet-skydive/) 和 OpenSkydive 等开源项目启发，我们推出了 **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** 和 [macOS 桌面端研究演示](docs/get-started/hosts/desktop.md)。
   在一次“打开 GitHub”的测试中，从说完指令到收到完整的工具调用只用了约 [**0.7 秒**](harness/hosts/desktop/Tests/README.md#replay-the-desktop-comparison)。[图解工作原理](docs/architecture/desktop.md)
 
-<details>
-<summary><b>点击查看演示视频</b></summary>
+  <details>
+  <summary><b>点击展开 VoiceControl 演示视频</b></summary>
 
-请打开下方视频的声音，听听演示中的语音指令。
+  请打开下方视频的声音，听听演示中的语音指令。
 
-https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
+  https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
 
-</details>
+  </details>
 
 > [!WARNING]
 > 这是用于展示低延迟语音操控的研究预览版。我们仅在 Chrome 中测试了完整的演示流程。
@@ -252,6 +252,7 @@ AmphionLive 的代码和模型权重采用 [Apache License 2.0](LICENSE)。各�
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [live-link]: https://amphionlive.github.io/
 [x-link]: https://x.com/realamphion
+[x-shield]: https://img.shields.io/badge/AmphionTeam-000000?style=flat-square&logo=x&logoColor=white
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex

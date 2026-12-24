@@ -7,10 +7,10 @@
 [![AmphionLive Tech Report on arXiv][report-shield]][report-link]
 [![EmiliaDuplex dataset][dataset-shield]][dataset-link]
 [![][hf-shield]][hf-link]
+[![AmphionTeam on X][x-shield]][x-link]
 <!-- [![Discord | Amphion][discord-shield]][discord-link] -->
 
 [<img src="https://img.shields.io/badge/Experience%20it%20Live-Fourhz.ai-2563eb?style=flat-square&amp;labelColor=000000" width="193" height="23" alt="Experience it Live | Fourhz.ai">][live-link]
-[<img src="https://img.shields.io/badge/AmphionTeam-000000?style=flat-square&amp;logo=x&amp;logoColor=white" width="123" height="23" alt="AmphionTeam on X">][x-link]
 
 **Open Source, Open Mic. Talk Freely, Run Locally.**
 
@@ -43,12 +43,12 @@ AmphionLive is an open stack for full-duplex voice agents:
 - **2026-12-16** Inspired by [SkyDive](https://openai.com/index/meet-skydive/) and open-source projects like OpenSkydive, we built **[AmphionLive-VoiceControl-9B][voicecontrol-9b]** and [AmphionLive for macOS Desktop](docs/get-started/hosts/desktop.md).
   Latency from the end of a request to a complete tool call was as low as **0.7s**. [Setup guide](docs/get-started/hosts/desktop.md) · [How it works](docs/architecture/desktop.md)
 
-<details>
-<summary><b>Click to view the demo video</b></summary>
+  <details>
+  <summary><b>Click to reveal the VoiceControl demo video</b></summary>
 
-https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
+  https://github.com/user-attachments/assets/a4d69598-b428-4d7f-ab30-f1c5948c143d
 
-</details>
+  </details>
 
 - **2026-12-09** Our [AmphionLive technical report][report-link] is now on arXiv. It describes the EmiliaDuplex dataset,
   how we train and evaluate the full-duplex models, and how the voice agent delegates tasks while you speak.
@@ -262,6 +262,7 @@ own license. The Google Sans and Barlow wordmark fonts use the SIL Open Font Lic
 [pi-link]: https://www.npmjs.com/package/@earendil-works/pi-coding-agent
 [live-link]: https://amphionlive.github.io/
 [x-link]: https://x.com/realamphion
+[x-shield]: https://img.shields.io/badge/AmphionTeam-000000?style=flat-square&logo=x&logoColor=white
 [hf-link]: https://huggingface.co/AmphionLive
 [hf-shield]: https://img.shields.io/badge/Hugging_Face-AmphionLive-ffcc4d?style=flat-square&labelColor=000000&logo=huggingface&logoColor=white
 [dataset-link]: https://huggingface.co/datasets/AmphionLive/EmiliaDuplex
