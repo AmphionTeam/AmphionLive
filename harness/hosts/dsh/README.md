@@ -12,6 +12,7 @@ Packages and installed into a DSH profile under the name `amphionlive-dsh`.
 | Drive AmphionLive voice from an existing third-party pet | [DSH pet API (experimental)](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/reference/dsh-pet-api.md) |
 | How DSH meets the adapter contract, and its own controller | [Hosts architecture](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/architecture/hosts.md#dsh-its-own-controller) |
 | Recording and export formats | [Datasets](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/recording/datasets.md) |
+| Maintain it: versions, local builds versus releases, releasing, rolling back | [Maintaining AmphionLive in DSH](https://github.com/AmphionTeam/AmphionLive/blob/main/docs/contributing/maintaining-dsh.md) |
 
 ## What is in the package
 
