@@ -156,6 +156,31 @@ html[data-hide-connection-badges] .status-chips { display: none !important; }
   0 0 0 3px rgb(255 255 255 / 85%); }
 .orb:is([data-look="bars"], [data-look="disc"])::before { inset: 1%; }
 .orb:is([data-look="sky"], [data-look="dusk"]) .orb-canvas { transform: scale(calc(.9 + var(--orb-level) * .1)); }
+
+/* The local preview turns the breathing disc into a snow globe. */
+.christmas-preview .orb[data-look="disc"] .orb-face {
+  overflow: hidden; background-image:
+    url('icons/christmas-tree.svg'),
+    radial-gradient(ellipse at 42% 68%, rgb(98 224 255 / 56%), transparent 65%),
+    linear-gradient(150deg, rgb(4 21 91 / 27%), transparent 70%);
+  background-size: cover; }
+.christmas-preview .orb[data-look="disc"] .orb-face > span { display: none; }
+.christmas-preview .orb:is([data-mode="idle"], [data-mode="muted"]) .orb-face { filter: saturate(.35); }
+.christmas-preview .orb[data-look="disc"] .orb-face::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background-image: radial-gradient(circle, white 0 4%, transparent 5%),
+    radial-gradient(circle, rgb(255 255 255 / 74%) 0 3%, transparent 4%),
+    radial-gradient(circle, rgb(255 255 255 / 86%) 0 3%, transparent 4%);
+  background-size: 41% 35%, 27% 29%, 48% 52%; background-position: 0 0, 15% 7%, 44% 12%; }
+@media (prefers-reduced-motion: no-preference) {
+  .christmas-preview .orb:is([data-mode="ready"], [data-mode="live"], [data-mode="connecting"]) .orb-face::after {
+    animation: orb-snowfall 9s linear infinite; }
+}
+/* Whole background tiles per cycle so the snowfall loops without a jump. */
+@keyframes orb-snowfall {
+  to { background-position: 0 161.538%, 15% 88.690%, 44% 228.667%; }
+}
+
 /* Settings › Audio front end › Orb: the four looks, each with a small swatch of itself. */
 .look-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .look-choices button { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border: 1px solid var(--line);
@@ -224,7 +249,7 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 /* Chat, before a call */
 .view-ready { max-width: 880px; margin: 0 auto; padding: 28px 32px 120px; gap: 28px; align-items: stretch; }
 .chat-hero { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; }
-.chat-hero .ready-eyebrow { margin: 0; color: var(--muted); font-size: 13px; letter-spacing: .04em; }
+.chat-hero .tone-custom-input[hidden] + h1 { margin-top: 10px; }
 .chat-hero h1 { margin: 0; font-size: clamp(26px, 3.2vw, 34px); font-weight: 650; letter-spacing: -.015em; text-wrap: balance; }
 .chat-hero { padding-top: 2vh; }
 .orb-slot { flex: none; }
@@ -248,6 +273,23 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 
 .delegation-card { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px; border: 1px solid var(--line);
   border-radius: 16px; background: var(--surface); box-shadow: var(--shadow-card); }
+.tone-pills { display: flex; justify-content: center; gap: 6px; padding: 5px; align-self: center; max-width: 100%;
+  border: 1px solid var(--line); border-radius: 24px; background: var(--surface); box-shadow: var(--shadow-card); }
+.tone-custom-input { width: 100%; max-width: 540px; min-height: 88px; align-self: center; resize: vertical; line-height: 1.5; padding: 12px 16px; }
+.tone-pill { appearance: none; border: 0; border-radius: 999px; background: transparent; color: var(--muted);
+  padding: 9px 14px; font-size: 14px; line-height: 20px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.tone-pill:hover { color: var(--text); background: var(--raised); }
+.tone-pill[aria-pressed="true"] { background: var(--accent); color: white; }
+.tone-pill:disabled { cursor: default; }
+@media (max-width: 655px) {
+  .tone-pills { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; border-radius: 22px; width: 100%; max-width: 400px; }
+  .tone-pill { padding: 10px 2px; grid-column: span 2; font-size: clamp(12px, 3.5vw, 14px); }
+  .tone-pill:nth-last-child(-n+2) { grid-column: span 3; }
+}
+.live-tone-wrap { display: inline-flex; align-items: center; gap: 6px; }
+.live-tone-select { height: 32px; padding: 0 10px; border: 1px solid #C5D8FA; border-radius: 999px;
+  background: #F4F8FF; color: var(--text); font-size: 13px; font-weight: 550; cursor: pointer; max-width: 210px; }
+.live-tone-select:hover { border-color: var(--accent); }
 .delegation-card[data-on="true"] { border-color: #A9C4F5; background: linear-gradient(180deg, #F4F8FF, var(--surface) 60%); }
 /* Off: a faint red, so a call without delegation is plain at a glance. */
 .delegation-card[data-on="false"] { border-color: #EFCFCC; background: linear-gradient(180deg, #FFF3F2, #FFFAF9 60%); }
@@ -685,7 +727,7 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 #agentSteps.install-connect > :not(summary) { margin-top: 8px; }
 
 /* Optional scene selector on Chat. */
-html:is([data-home-scene-picker], [data-scene-picker-enabled]) [data-nav="workspace"] { display: none !important; }
+html[data-scene-picker-only] [data-nav="workspace"] { display: none !important; }
 .home-scene-menu { position: relative; width: min(100%, 540px); margin: 8px auto 0; z-index: 35; }
 .scene-menu-trigger, .scene-menu-option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
   gap: 12px; width: 100%; text-align: start; color: var(--text); }

@@ -113,7 +113,8 @@
   <!-- 对话：开始前 -->
   <section id="view-ready" class="view view-ready" hidden>
     <div class="chat-hero">
-      <p class="ready-eyebrow" data-i18n="ready.eyebrow">AmphionLive-1.0</p>
+      <div id="toneCard" class="tone-pills" role="group" aria-label="Voice style"></div>
+      <textarea id="toneCustomInput" class="input tone-custom-input" rows="3" hidden></textarea>
       <h1 data-i18n="ready.heading">What would you like to talk about?</h1>
       <div id="orbSlot" class="orb-slot orb-slot-hero" aria-hidden="true"></div>
       <button id="start" type="button" class="start-button" aria-label="Start a conversation" data-i18n-aria-label="ready.start">
@@ -130,7 +131,7 @@
     <div class="chat-setup">
       <div id="startSummary" class="summary-chips" aria-label="This conversation" data-i18n-aria-label="ready.summary"></div>
 
-      <section id="delegationCard" class="delegation-card" aria-labelledby="delegationTitle">
+      <section id="delegationCard" hidden class="delegation-card" aria-labelledby="delegationTitle">
         <div class="delegation-head">
           <span class="item-icon" data-icon="bot"></span>
           <div class="item-text">
@@ -166,6 +167,9 @@
         <button type="button" role="tab" data-pane="source" aria-selected="false" data-i18n="pane.source">Source</button>
       </div>
       <div class="talk-actions">
+        <div id="liveToneWrap" class="live-tone-wrap" hidden>
+          <select id="liveToneSelect" class="live-tone-select" aria-label="Change tone"></select>
+        </div>
         <!-- No page in view: shows it. In preview mode: hides the conversation (the page alone, with subtitles) or shows it again. -->
         <button id="previewToggle" type="button" class="pill-btn preview-toggle" hidden><span class="ico-preview" data-icon="monitor"></span><span class="ico-panel" data-icon="panel-right"></span><span id="previewToggleLabel" data-i18n="talk.showPreview">Preview</span></button>
       </div>

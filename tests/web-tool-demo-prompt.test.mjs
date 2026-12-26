@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {toneById} from '../harness/hosts/web/tone-modes.js';
 import {expect, it} from 'vitest';
 import {SERVING_NAME_RULE, SUBMITTED_TEXT_RULE, assemblePrompt} from '../harness/hosts/web/prompt-template.js';
 import {servingPrompts} from '../harness/hosts/web/serving-prompts.mjs';
@@ -16,6 +17,7 @@ const sceneTool = name => ({'robot-yard': 'move_robot', snake: 'snake_turn', fou
 
 function planFor(target, mode, language, appToolsOn = true, methods = {}, publicDemo = false) {
   const build = runInNewContext(implementation + '\nsessionPlan', {
+    toneById, toneMode: 'default', activeToneLang: () => language, modelOpensFirst: false,
     mode, appToolsOn, methods, publicDemo, promptLanguageChoice: () => language,
     demoReadOnly: () => true, selectedAgent: () => agent, sessionHooks: [],
     demoIsGame: scene => game(scene?.workspace), demoHasPageTools: () => true,

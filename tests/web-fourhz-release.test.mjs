@@ -3,6 +3,7 @@ import {SERVING_NAME_RULE, SUBMITTED_TEXT_RULE} from '../harness/hosts/web/promp
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {toneById} from '../harness/hosts/web/tone-modes.js';
 import * as workspace from '../harness/hosts/web/workspace-preview.js';
 import * as tools from '../harness/hosts/web/app-tools.js';
 import * as service from '../harness/hosts/web/service-calls.js';
@@ -38,6 +39,7 @@ const context = lang => ({
   SERVICE_WITHOUT_TOOLS: service.SERVICE_WITHOUT_TOOLS,
   SERVING_NAME_RULE,
   SUBMITTED_TEXT_RULE,
+  toneById, toneMode: 'default', activeToneLang: () => lang, modelOpensFirst: false,
   publicDemo: true,
   appToolsOn: true,
   mode: 'delegation',

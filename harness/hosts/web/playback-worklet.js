@@ -30,6 +30,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     this.underruns = 0;
     this.dropped = 0;
     this.replyStart = 0;
+    this.marks = [];
     this.keepUntil = 0;
     this.final = false;
     this.reportEvery = Math.round(sampleRate / 20); // 50 ms: level for the orb, buffer for stats
@@ -42,6 +43,9 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       else if (data?.type === 'greeting') {
         this.greeting = new Int16Array(data.pcm);
         this.greetingRead = 0;
+      } else if (data?.type === 'mark') {
+        this.marks.push({id: data.id, at: this.write});
+        this.reportMarks();
       } else if (data?.type === 'reply.started') {
         if (this.dryAt !== undefined) {
           // A fresh reply must not replay the old interpolation sample or inherit a recovery ramp.
@@ -66,8 +70,11 @@ class PlaybackProcessor extends AudioWorkletProcessor {
           segment.muted = true;
           if (this.final && this.buffered() <= 0) this.clear();
         }
-      } else if (data?.type === 'flush') this.flush(data);
-      else if (data?.type === 'prime' && data.ms > 0) {
+        this.trimMarks();
+      } else if (data?.type === 'flush') {
+        this.flush(data);
+        this.trimMarks();
+      } else if (data?.type === 'prime' && data.ms > 0) {
         // A server that makes speech faster than real time (session.ready audio_prime_ms) needs less cushion.
         this.primeMs = Math.min(PRIME_MS, data.ms);
         if (this.state === 'idle') this.prime = (this.primeMs * SOURCE_RATE) / 1000;
@@ -111,6 +118,18 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       finish_samples > 0 && finish_samples <= samples && remaining + SAMPLE_EPSILON < samples &&
       remaining <= finish_samples + SAMPLE_EPSILON &&
       (!this.segment || Math.ceil(this.read) > this.segment.firstSound);
+  }
+
+  // A retraction or cut shortens outstanding marks. Later speech must never extend them.
+  trimMarks() {
+    for (const mark of this.marks) mark.at = Math.min(mark.at, this.write);
+    this.reportMarks();
+  }
+
+  reportMarks() {
+    while (this.marks.length && !this.greeting && this.read + SAMPLE_EPSILON >= this.marks[0].at) {
+      this.port.postMessage({type: 'played', id: this.marks.shift().id});
+    }
   }
 
   reportDrain() {
@@ -204,6 +223,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       if (this.final && this.read >= this.write) this.clear();
     }
     this.reportDrain();
+    if (this.marks.length) this.reportMarks();
     for (let c = 1; c < output.length; c += 1) output[c].set(out);
     for (let i = 0; i < out.length; i += 1) this.levelSum += out[i] * out[i];
     this.sinceReport += out.length;

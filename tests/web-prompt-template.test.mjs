@@ -3,6 +3,7 @@
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {runInNewContext} from 'node:vm';
+import {toneById} from '../harness/hosts/web/tone-modes.js';
 import {expect, it} from 'vitest';
 import {SUBMITTED_TEXT_RULE, assemblePrompt, usesTrainedSchema} from '../harness/hosts/web/prompt-template.js';
 import {servingPrompts} from '../harness/hosts/web/serving-prompts.mjs';
@@ -71,6 +72,7 @@ it('uses the Chinese training text only for canonical training prompts', async (
 it.each(trainedProfiles)('keeps hook notes out of scene guidance for %s', async profile => {
   const sessionPlan = runInNewContext(app.slice(app.indexOf('function sessionPlan('), app.indexOf('function localAgentLine('))
     + '\nsessionPlan', {
+    toneById, toneMode: 'default', activeToneLang: () => 'en', modelOpensFirst: false,
     promptLanguageChoice: () => 'en', publicDemo: false, mode: 'delegation', methods: {local: true},
     selectedAgent: () => ({kind: 'local'}), appToolChoices: () => ({}), appSessionTools: () => [{name: 'read_help'}],
     appToolsOn: true, helpContext: () => 'Call read_help.', SUBMITTED_TEXT_RULE,

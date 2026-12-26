@@ -14,7 +14,7 @@ import {attachActivity, finishLocalTask, hasSummary, renderActivity} from './tas
 import {withUserTexts} from './paste-refs.js';
 import {icon, mountIcons} from './ui-icons.js';
 import {WorkspacePreview, answerFromSite, canAddWorkspaces, configureWorkspaces, demoAutoApproves, demoHasPageTools, demoIsGame, demoRank, demoReadOnly,
-  demoSessionTools, demoVoiceInstructions, demoWorkspace, demoWorkspaces, isBrowsingTool, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
+  demoSessionTools, voiceToolsForLanguage, demoVoiceInstructions, demoWorkspace, demoWorkspaces, isBrowsingTool, loadDemoWorkspaces, localWorkspaces, reloadDemoWorkspaces,
   resolveCallPreview, runDemoTool, siteAnswerAlreadySpoken, siteCaption, workspaceRunsTools, workspacesNeedAccount} from './workspace-preview.js';
 import {MAX_SECONDS as CLONE_MAX_SECONDS, cloneWavUrl, forgetClone, loadClone, prepareSample, recordSample, saveClone}
   from './voice-clone.js';
@@ -32,6 +32,7 @@ import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
 import {loadGreetingAudio, sceneGreeting} from './scene-greetings.js';
 import {loadReportSample, renderBenchmarks} from './info-report.js';
 import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from './trial-limit.js';
+import {DEFAULT_TONE_ID, TONE_MODES, buildDynamicOpener, buildPreviewOpening, buildSceneDynamicOpener, timeOfDayLabel, resolveTonePrompt, toneById, toneDisplay} from './tone-modes.js';
 
 const $ = id => document.getElementById(id);
 const tr = messages(APP_TEXT);
@@ -52,7 +53,9 @@ const PREFS = {promptLanguage: 'amphionlive.app.promptLanguage', voice: 'amphion
   sceneTips: 'amphionlive.app.sceneTips', serviceTab: 'amphionlive.app.serviceTab',
   serviceLang: 'amphionlive.app.serviceLang', serviceStore: 'amphionlive.app.serviceStore',
   appTools: 'amphionlive.app.appTools', workspaceTab: 'amphionlive.app.workspaceTab',
-  prompts: 'amphionlive.app.serverPrompts', scene: 'amphionlive.app.scene'};
+  prompts: 'amphionlive.app.serverPrompts', scene: 'amphionlive.app.scene',
+  toneMode: 'amphionlive.app.toneMode', toneCustom: 'amphionlive.app.toneCustom',
+  recentOpeners: 'amphionlive.app.recentOpeners'};
 const PUBLIC_PREFS = new Set([PREFS.scene, PREFS.serviceTab, PREFS.serviceStore, PREFS.serviceLang, PREFS.workspaceTab]);
 // Local folder slugs cannot contain a colon.
 const ABOUT_SCENE = 'scene:about';
@@ -116,7 +119,8 @@ let previewOn = false; // preview mode: the call's page fills the area beside th
 let previewFull = false; // and the conversation hidden: the page alone, with subtitles
 const scenePickerDefault = document.documentElement.hasAttribute('data-home-scene-picker');
 const hideConversationDefault = document.documentElement.hasAttribute('data-auto-hide-conversation');
-const homeScenePicker = () => scenePickerDefault || pref.get(PREFS.homeScenePicker) === '1';
+const localPreview = () => methods.local && !publicDemo;
+const homeScenePicker = () => localPreview() || scenePickerDefault || pref.get(PREFS.homeScenePicker) === '1';
 const autoHideConversation = () => hideConversationDefault || pref.get(PREFS.autoHideConversation) === '1';
 let sceneMenu;
 let showTips;
@@ -135,6 +139,7 @@ let controlView; // 本机配置: only with serve.mjs on this computer and its #
 let controlApi; // its requests (control.js), also to the coding agents here that take delegated tasks (local-agents.mjs)
 const controlFresh = /(?:^#|&)control=/.test(location.hash); // opened from the link serve.mjs printed
 const desktopSettings = new URLSearchParams(location.hash.slice(1)).get('settings') === 'desktop';
+const startWithDsh = !publicDemo && controlFresh && new URLSearchParams(location.hash.slice(1)).get('backend') === 'dsh';
 const controlToken = publicDemo ? undefined : takeControlToken();
 let preview; // the demo workspace view in a call (workspace-preview.js); shows nothing outside a demo server
 let readyPreview; // the same on the start screen, for the workspace picked there
@@ -169,7 +174,7 @@ const params = new URLSearchParams(location.search);
 
 function show(next, {announceAbout = true} = {}) {
   if (publicDemo && NAV_OF[next] === 'settings') return;
-  if (next === 'workspace' && homeScenePicker()) return goChat();
+  if (next === 'workspace' && homeScenePicker() && !localPreview()) return goChat();
   if (next !== 'ready') sceneMenu?.close();
   if (view === 'keys' && next !== 'keys') {
     keysEpoch++;
@@ -364,8 +369,10 @@ function applyLayoutPreferences() {
   const scenePicker = homeScenePicker();
   document.documentElement.toggleAttribute('data-hide-connection-badges', badgesHidden);
   document.documentElement.toggleAttribute('data-scene-picker-enabled', scenePicker);
+  document.documentElement.toggleAttribute('data-scene-picker-only', scenePicker && !localPreview());
   $('hideConnectionBadges').checked = badgesHidden;
   $('homeScenePicker').checked = scenePicker;
+  $('homeScenePicker').closest('label').hidden = localPreview();
   $('autoHideConversation').checked = autoHideConversation();
   $('startSummary').hidden = scenePicker;
   $('homeSceneMenu').hidden = !scenePicker;
@@ -400,7 +407,9 @@ async function boot() {
   };
   window.addEventListener('resize', follow);
   document.addEventListener('scroll', follow, {capture: true, passive: true});
-  new ResizeObserver(follow).observe(document.querySelector('.app-main'));
+  const placement = new ResizeObserver(follow);
+  placement.observe(document.querySelector('.app-main'));
+  placement.observe(document.querySelector('.chat-hero')); // custom persona field, including drag-resize
   wireNav();
   wireLogin();
   wireReady();
@@ -453,6 +462,7 @@ async function boot() {
   const methodsLoaded = auth.methods().then(m => {
     methods = m;
     applyMethods();
+    applyLayoutPreferences();
   });
   let restored = 'none';
   await methodsLoaded;
@@ -523,7 +533,26 @@ async function setupControl() {
   const ok = await controlView.available();
   controlOk = ok;
   controlChecked = true;
-  refreshAgents(); // with the token, the coding agents here can take delegated tasks
+  // Only a verified Local setup tab may pick a backend. The unauthenticated shell can never start DSH.
+  await refreshAgents();
+  if (ok && !call) {
+    const saved = restoreMode(pref, PREFS);
+    if (startWithDsh) {
+      const dsh = agents.find(a => a.kind === 'local' && a.host === 'dsh' && a.online);
+      if (dsh) {
+        agentId = dsh.agent_id;
+        pref.set(PREFS.host, dsh.host);
+        pref.set(PREFS.agent, agentId);
+        pref.set(PREFS.serverAgent, 'off');
+        setMode('delegation', 'computer', {remember: true});
+      } else {
+        setMode('qa');
+        readyNotice(language === 'zh-CN' ? '本机 DSH 不可用' : 'Local DSH is unavailable', 'error');
+      }
+    } else if (saved.mode === 'delegation' && saved.execution === 'computer' && selectedAgent()?.online) {
+      setMode('delegation', 'computer');
+    }
+  }
   $('controlFrontend').hidden = $('controlBackend').hidden = !ok;
   // With 本机配置 the guides live in its host list (each host's Set up); the card keeps only how to connect.
   $('hostSetupGuides').hidden = ok;
@@ -532,11 +561,12 @@ async function setupControl() {
   if (ok && desktopSettings && !call) {
     await openTokens('frontend');
     requestAnimationFrame(() => $('controlDesktop').scrollIntoView({block: 'center'}));
-  } else if (ok && controlFresh && !call) openTokens('backend'); // opened from the startup link: straight to the plugins
+  } else if (ok && controlFresh && !startWithDsh && !call) openTokens('backend'); // opened from the startup link: straight to the plugins
   else if (ok) controlView.open().then(renderBackendSummary);
 }
 
 function applyMethods() {
+  document.documentElement.classList.toggle('christmas-preview', methods.local && !publicDemo);
   $('serverAddressSetting').hidden = publicDemo || methods.local;
   $('feishu').hidden = !methods.feishu;
   $('feishu').dataset.soon = String(!methods.feishu);
@@ -742,8 +772,124 @@ function setMode(next, target = execution, {remember = false} = {}) {
   renderBackendSummary();
 }
 
+let toneMode = toneById(pref.get(PREFS.toneMode) || DEFAULT_TONE_ID).id;
+let toneCustom = pref.get(PREFS.toneCustom) || '';
+
+function loadOpenerHistory() {
+  try {
+    const parsed = JSON.parse(pref.get(PREFS.recentOpeners) || '{}');
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function nextDynamicOpener(plan, {switched = false} = {}) {
+  if (localPreview()) {
+    if (plan.service) return '';
+    const scene = plan.target.help ? 'about' : plan.target.workspace?.name;
+    const {nextHistory, ...opening} = buildPreviewOpening(plan.tone?.id, {
+      lang: plan.promptLanguage, scene, history: loadOpenerHistory(), switched,
+    });
+    pref.set(PREFS.recentOpeners, JSON.stringify(nextHistory));
+    return opening;
+  }
+  const isScene = plan?.target?.kind !== 'plain' || Boolean(plan?.target?.help);
+  const hasTone = Boolean(plan?.tone && plan.tone.id !== 'default');
+  // Default tone on any scene preserves the exact original scene greeting behavior (no dynamic override).
+  if (isScene && !hasTone) return '';
+  const id = plan.tone?.id ?? 'default';
+  const lang = plan.promptLanguage || promptLanguageChoice();
+  if (isScene && hasTone) {
+    const sceneId = plan.target?.help
+      ? 'about'
+      : plan.target?.kind === 'service'
+        ? 'order'
+        : (plan.target?.workspace?.name || plan.agent?.workspace || '');
+    const guide = sceneId ? sceneGuide(sceneId, lang) : undefined;
+    const sceneName = plan.target?.help
+      ? (guide?.title || 'About')
+      : (plan.service?.name || plan.target?.workspace?.title || guide?.title || sceneId || '');
+    const sceneDescription = plan.service?.description || plan.target?.workspace?.tagline || plan.target?.workspace?.what || guide?.description || '';
+    const baseGreeting = sceneGreeting(sceneId, lang)?.text || '';
+    const sceneKind = plan.target?.help ? 'help' : plan.target?.kind || '';
+    const {cue, nextHistory} = buildSceneDynamicOpener(id, {
+      sceneId,
+      sceneName,
+      sceneKind,
+      sceneDescription,
+      baseGreeting,
+      lang,
+      history: loadOpenerHistory(),
+    });
+    pref.set(PREFS.recentOpeners, JSON.stringify(nextHistory));
+    return cue;
+  }
+  const {cue, nextHistory} = buildDynamicOpener(id, {lang, history: loadOpenerHistory(), switched});
+  pref.set(PREFS.recentOpeners, JSON.stringify(nextHistory));
+  return cue;
+}
+
+function wireToneModes() {
+  const lang = promptLanguageChoice();
+  const card = $('toneCard');
+  const live = $('liveToneSelect');
+  card.setAttribute('aria-label', lang === 'zh' ? '语气' : 'Voice style');
+  live.setAttribute('aria-label', lang === 'zh' ? '切换语气' : 'Change tone');
+  for (const tone of TONE_MODES) {
+    const label = toneDisplay(tone, lang).label;
+    const button = node('button', 'tone-pill');
+    button.type = 'button';
+    button.dataset.tone = tone.id;
+    button.textContent = label;
+    button.addEventListener('click', () => selectToneMode(tone.id));
+    card.append(button);
+    live.add(new Option(label, tone.id));
+  }
+  const input = $('toneCustomInput');
+  input.setAttribute('aria-label', lang === 'zh' ? '自定义人设' : 'Custom persona');
+  input.placeholder = lang === 'zh'
+    ? '例如，你是深夜电台的主持人，声音温柔，偶尔开个冷玩笑。先听我说完，再接一句。'
+    : 'For example, you host a late-night radio show. Listen closely, reply warmly and slip in the occasional dry joke.';
+  input.value = toneCustom;
+  input.addEventListener('input', () => {
+    toneCustom = input.value;
+    pref.set(PREFS.toneCustom, toneCustom);
+    syncLiveToneSelect();
+  });
+  live.addEventListener('change', () => selectToneMode(live.value));
+  renderToneCard();
+}
+
+function selectToneMode(id) {
+  if (toneMode === id) return;
+  toneMode = toneById(id).id;
+  pref.set(PREFS.toneMode, toneMode);
+  renderToneCard();
+  if (call) swapScene(call, sessionPlan(call.plan.target), {toneChange: true});
+  else if (toneMode === 'custom') $('toneCustomInput').focus();
+}
+
+function renderToneCard() {
+  $('toneCustomInput').hidden = toneMode !== 'custom';
+  for (const button of $('toneCard').querySelectorAll('[data-tone]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.tone === toneMode));
+    button.disabled = Boolean(call);
+  }
+  syncLiveToneSelect();
+}
+
+function syncLiveToneSelect() {
+  $('liveToneWrap').hidden = !call;
+  const select = $('liveToneSelect');
+  const custom = select.querySelector('[value="custom"]');
+  if (custom) custom.disabled = !toneCustom.trim();
+  select.value = call?.plan?.tone?.id ?? toneMode;
+}
+
 /** 对话 › 委派能力: on only with a backend to hand work to; the note says what it does. */
 function renderDelegationCard() {
+  renderToneCard();
   const on = mode === 'delegation';
   const ready = backendReady();
   const waiting = agentsLoading || hostedPending;
@@ -960,6 +1106,7 @@ function sceneLabel() {
 
 /** The chat page's summary: what the next conversation uses, each a way to change it. */
 function renderStartSummary() {
+  renderToneCard();
   if (homeScenePicker()) return renderHomeSceneMenu();
   const chip = (label, value, onclick) => {
     const button = node('button', 'summary-chip');
@@ -994,7 +1141,7 @@ function renderHomeSceneMenu() {
   if (serviceStores(serviceLanguage(), 'order').length)
     items.push({id: 'order', ...sceneGuide('order', lang), select: selectService});
   items.push({id: ABOUT_SCENE, ...sceneGuide('about', lang), select: selectAbout});
-  if (publicDemo) {
+  if (publicDemo || localPreview()) {
     const rank = id => FOURHZ_SCENE_ORDER.get(id) ?? FOURHZ_SCENE_ORDER.size;
     items.sort((a, b) => rank(a.id) - rank(b.id));
   }
@@ -1083,7 +1230,7 @@ function selectWorkspace(workspace, agent) {
       && backendReady()) setDelegation(true);
     // A game or a site plays on its own tools, so picking one recommends delegation off. Only a recommendation: the
     // switch stays the user's, and a call follows whatever it says (sessionPlan).
-    else if (workspace.source !== 'local' && mode === 'delegation' && !call
+    else if (workspace.source !== 'local' && mode === 'delegation' && !call && selectedAgent()?.host !== 'dsh'
       && (demoIsGame({workspace: workspace.name}) || demoHasPageTools({workspace: workspace.name}))) setDelegation(false);
     return;
   }
@@ -1098,7 +1245,7 @@ function selectWorkspace(workspace, agent) {
 function selectService() {
   pickScene();
   // A store's call never hands off (its trained format), so picking one recommends delegation off, as for a game.
-  if (!publicDemo && mode === 'delegation' && !call) setDelegation(false);
+  if (!publicDemo && mode === 'delegation' && !call && selectedAgent()?.host !== 'dsh') setDelegation(false);
   pref.set(PREFS.serviceTab, '1');
   drawnStore();
   if (publicDemo) recordPublicEvent('scene', {scene: 'service'});
@@ -1922,6 +2069,7 @@ function wireReady() {
   chips.append(cloneChip);
   if (!publicDemo) wireClone();
   selectVoice(voice);
+  wireToneModes();
   $('modeQa').addEventListener('click', selectQaMode);
   $('serverAgent').addEventListener('change', async () => {
     if ($('serverAgent').checked) await hostedAction('POST');
@@ -2254,16 +2402,67 @@ function startCall({stay = false, plain = false, help = false, retried = false, 
  *   sceneInstructions        built-in guidance for servers that ignore saved memories
  *   instructions, basePrompt, withoutTools, greeting   a store's call, as its training wrote it
  */
+function toneCarryInstruction(tonePrompt, lang) {
+  if (!tonePrompt) return '';
+  return lang === 'zh' ? `说话风格：${tonePrompt}` : `Voice style: ${tonePrompt}`;
+}
+
+// The local preview already sends named tool schemas. Give each built-in scene one job in
+// the caller's language. External workspaces keep their own instructions.
+function previewContext(plan, tone, lang) {
+  const zh = lang === 'zh';
+  const scene = plan.target.help ? 'about' : plan.target.workspace?.name;
+  const guidance = {
+    'voice-cloning': zh
+      ? '你带我试听声音。只在我要求换声时先调 use_voice，填对应的中文名，等切换成功再说话。'
+      : 'Help me try voices. Only for a switch request, call use_voice first with the listed name matching my choice. Wait for success before speaking.',
+    'robot-yard': zh
+      ? '你陪我玩机器人仓库，操控蓝色机器人躲红色守卫。移动先调 move_robot，指定目标用 go_to，看局面用 look。按结果说话。'
+      : 'Drive the blue robot past the red guards in Robot Yard. Use move_robot for moves, go_to for targets and look for the board. Act first, then report the result.',
+    fourhz: zh
+      ? '你带我逛四赫兹。先操作再说话。开页面用 show_page，问内容用 read_page，翻屏用 scroll，多屏时用 count 指定屏数。首页 /，体验 /transcribe/，价格 /billing/，文档 /docs/start/。'
+      : 'Guide me around Four Hertz. Use show_page to open, read_page to answer and scroll with count for multiple screens. Act before speaking. Home /, playground /transcribe/, prices /billing/, docs /docs/start/.',
+    about: zh
+      ? '你是 AmphionLive 讲解员。每个问题或追问先调 read_help，按提问语言和返回内容回答。语音编排框架用 harness。'
+      : 'Guide me through AmphionLive. Call read_help before answering each question or follow-up, in my language. Use harness for voice orchestration.',
+  };
+  if (scene === 'voice-cloning') plan.tools = voiceToolsForLanguage(plan.tools, lang);
+  const lines = [tone];
+  if (guidance[scene]) lines.push(guidance[scene]);
+  else {
+    if (scene) lines.push(...plan.memories);
+    if (plan.tools.some(t => t.name === 'read_help'))
+      lines.push(zh ? '仅查 AmphionLive 文档时用 read_help。' : 'Use read_help first for AmphionLive questions.');
+    if (plan.computer) lines.push(zh ? '自己答过就别再委派。需要查资料或操作电脑，先调 delegate，等结果再答一次。' : 'If you can answer, do so once without delegating. For lookups or computer tasks call delegate first, then answer from its result.');
+  }
+  // Supply a single short system prompt; the default delegation template includes standing
+  // paste instructions. Explicit session tools and backend selection remain independent.
+  const extra = sessionHooks.flatMap(hook => hook(plan)?.memories ?? []);
+  plan.instructions = [...lines, ...extra].filter(Boolean).join('\n');
+  plan.memories = [];
+  plan.basePrompt = false;
+  return plan;
+}
+
 function sessionPlan(target = selectedTarget()) {
-  const promptLanguage = promptLanguageChoice();
+  const activeTone = toneMode === 'default' ? {id: 'default'}
+    : toneById(toneMode === 'custom' && !toneCustom.trim() ? DEFAULT_TONE_ID : toneMode);
+  const lang = promptLanguageChoice();
+  const tonePrompt = activeTone.id !== 'default' ? resolveTonePrompt(activeTone.id, toneCustom, lang) : '';
+  const hasTone = Boolean(activeTone.id !== 'default' && tonePrompt);
+  const promptLanguage = lang;
   if (target.kind === 'service') {
     const store = target.store;
     // The store's tools as in training, and change_setting, so the caller can move the call on to another scene.
     const own = appToolsOn ? appSessionTools(appToolChoices()).filter(tool => tool.name === 'change_setting') : [];
+    const baseInstr = store?.instructions ?? '';
+    const instructions = hasTone
+      ? [baseInstr, toneCarryInstruction(tonePrompt, lang)].filter(Boolean).join('\n\n')
+      : baseInstr;
     return {target, callMode: 'delegation', sessionMode: 'delegation', service: store, agent: undefined, computer: undefined,
       pageToolsOnly: false, appTools: own.length > 0, tools: [...(store?.tools ?? []), ...own], memories: [],
-      instructions: store?.instructions ?? '', basePrompt: false, withoutTools: SERVICE_WITHOUT_TOOLS, promptLanguage: undefined,
-      greeting: false};
+      instructions, basePrompt: false, withoutTools: SERVICE_WITHOUT_TOOLS, promptLanguage: hasTone ? lang : undefined,
+      greeting: false, tone: hasTone ? activeTone : undefined};
   }
   // A plain call delegates when the switch in Chat says so; one from the orb on another page (voiceOnly) never does.
   const usePublicAgent = publicDemo && publicNeedsAgent(target);
@@ -2274,6 +2473,13 @@ function sessionPlan(target = selectedTarget()) {
   let pageToolsOnly = false;
   let own = [];
   if (target.kind === 'plain') {
+    // Pure plain QA call (not About/help!) with an active tone: use raw base_prompt=false override for maximum persona contrast.
+    // About/help, scenes, and plain Delegation calls keep their scene/tools intact and carry the tone into sceneInstructions/memories!
+    if (hasTone && !target.help && callMode !== 'delegation') {
+      return {target: {kind: 'plain'}, callMode: 'qa', sessionMode: 'qa', service: undefined, agent: undefined, computer: undefined,
+        pageToolsOnly: false, appTools: false, tools: [], memories: [],
+        instructions: tonePrompt, basePrompt: false, withoutTools: [], promptLanguage: lang, greeting: false, tone: activeTone};
+    }
     computer = callMode === 'delegation' ? selectedAgent() : undefined;
     agent = computer;
   } else if (target.kind === 'local') {
@@ -2314,9 +2520,15 @@ function sessionPlan(target = selectedTarget()) {
   // declared and nothing to take it, the release 9B called it on 6 of 46 H20 calls (deleg-off-prompt-20261207).
   const offline = !computer && tools.length > 0;
   const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, !offline);
+  const isScene = target.kind !== 'plain' || Boolean(target.help);
+  // Default tone on a scene preserves the exact pre-recorded scene greeting; non-default tones use a dynamic scene+tone greeting.
+  const useStaticGreeting = isScene && !hasTone;
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
     agent, computer, pageToolsOnly, appTools, tools, memories: [...(offline ? [nameRule(promptLanguage)] : []), ...sceneLines],
-    instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage, greeting: true};
+    instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage,
+    greeting: useStaticGreeting, tone: hasTone ? activeTone : undefined};
+  if (methods.local && !publicDemo && hasTone) return previewContext(plan, tonePrompt, lang);
+  if (hasTone) plan.memories.push(toneCarryInstruction(tonePrompt, lang));
   if (pageTools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage, target.help));
   if (plan.sessionMode === 'delegation') plan.memories.push(SUBMITTED_TEXT_RULE[promptLanguage]);
   if (tools.some(tool => tool.name === 'change_setting')) {
@@ -2369,12 +2581,12 @@ function helpContext(language, dedicated) {
     ? '询问 AmphionLive 或「关于」页的内容时，先静默调用 read_help 打开具体章节。按本轮问题的语言回答。不要委派查网页。只要求打开关于页时用 open_view。外部任务仍可委派。'
     : 'For questions about AmphionLive or its About page, silently call read_help for the specific topic first. Use the current question’s language. Never delegate these lookups. Use open_view to open About. Delegate external tasks as usual.';
   return language === 'zh'
-    ? `这是 AmphionLive「关于」通话。按本轮问题选择回复语言和 read_help 的 lang 参数。可以查询的主题：\n${helpIndex('zh')}\n`
-      + '先静默调用 read_help 查最具体的主题，再根据回执的 say 简短回答一次，追问时用 details。'
-      + '发布信息以回执为准。用户改问时只回答新问题，帮助未覆盖的细节只说能确认的内容。'
-    : `For each About question, use the caller’s current language for read_help and your reply. Available topics:\n${helpIndex('en')}\n`
-      + 'Call read_help silently with the most specific topic before speaking. Answer briefly once from say, or from details for a follow-up. '
-      + 'Use the result for release facts. If the user moves on, answer the new question. For details outside the help, say what you can verify.';
+    ? `你负责 AmphionLive 关于页。用户问项目或追问细节时，第一步必须静默调用 read_help，收到结果之前不要说话。简短的主题名称也是提问。\n${helpIndex('zh')}\n`
+      + '例如用户说“harness”、“讲讲语音编排框架”或追问它的分层，直接调用 read_help，topic 选 harness，lang 选 zh。'
+      + '按用户当前语言选 lang。收到回执后只根据 say 简短回答一次，追问用 details。没有依据就说明，不要编造分层或追问要不要讲。'
+    : `You are the AmphionLive About guide. For each project question or follow-up, call read_help as your first action, before speaking. A topic name alone is a request.\n${helpIndex('en')}\n`
+      + 'For example, “harness” or a follow-up about its layers calls for read_help with topic harness and lang en. Choose lang from the current question. '
+      + 'Wait for the result, answer once from say or details, and acknowledge any missing facts. Skip the preamble and the offer to explain.';
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */
@@ -2403,10 +2615,14 @@ function startCallWith(plan, {stay = false, audio} = {}) {
     }
   }
   audio.chime('start'); // on the tap itself, not when the server answers
+  const toneTag = plan.tone ? toneDisplay(plan.tone, plan.promptLanguage || promptLanguageChoice()).label : '';
+  const sceneTag = targetLabel(plan.target);
+  const callLabel = plan.target.kind === 'plain' ? (toneTag || sceneTag) : (toneTag && sceneTag ? `${sceneTag} · ${toneTag}` : (sceneTag || toneTag));
   const current = {audio, voice, promptLanguage: plan.promptLanguage, attempt: 0, queuedSince: 0, captions: 0,
     mode: plan.callMode, agent: plan.agent, service: plan.service, tasks: new Map(), confirms: [], plan,
-    planKey: planKey(plan), label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools,
-    tools: plan.tools, sessionMode: plan.sessionMode, computer: plan.computer};
+    planKey: planKey(plan), label: callLabel, pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools,
+    tools: plan.tools, sessionMode: plan.sessionMode, computer: plan.computer,
+    opener: nextDynamicOpener(plan, {switched: false})};
   call = current;
   if (publicDemo) {
     current.publicSessionId = crypto.randomUUID();
@@ -2429,6 +2645,49 @@ function startCallWith(plan, {stay = false, audio} = {}) {
 /** The model's prompt is in the interface's language (Language at the top right). */
 function promptLanguageChoice() {
   return language === 'zh-CN' ? 'zh' : 'en';
+}
+
+// Use the local calendar and retain at most one completed answer on a tone-only switch.
+function callPrompt(current, local, now = new Date()) {
+  const {plan, opener} = current;
+  let {instructions, memories, sceneInstructions} = plan;
+  if (!local) return {cue: opener, instructions, memories, sceneInstructions};
+  const zh = current.promptLanguage === 'zh';
+  const date = now.toLocaleDateString(zh ? 'zh-CN' : 'en-US', {dateStyle: 'full'});
+  const period = timeOfDayLabel(now, zh ? 'zh' : 'en');
+  const note = zh ? `今天是${date}，现在是${period}。` : `Today is ${date}. It’s ${period} here.`;
+  const christmas = !current.switchedAt && now.getMonth() === 11 && now.getDate() >= 24 && now.getDate() <= 26;
+  let cue = opener ? (christmas ? (zh ? '圣诞快乐！' : 'Merry Christmas!') : (zh ? '你好！' : 'Hello!')) : '';
+  if (opener?.cue) cue = opener.cue;
+  if (opener?.continuation) {
+    const line = JSON.stringify(opener.continuation);
+    cue = zh ? `你上句说的是${line}。接着聊点新的吧。` : `You just said ${line}. What comes next?`;
+  }
+  // The server reads either the raw system override or the scene context, depending on the call.
+  if (instructions) {
+    const full = instructions + '\n' + note;
+    if (full.length <= 12000) instructions = full;
+    else if (cue) cue += ' ' + note;
+  } else {
+    memories = [...memories, note];
+    if (plan.sessionMode === 'delegation') {
+      const full = [sceneInstructions, note].filter(Boolean).join('\n');
+      if (full.length <= 12000) sceneInstructions = full;
+      else if (cue) cue += ' ' + note;
+    }
+  }
+  return {cue, instructions, memories, sceneInstructions};
+}
+
+function toneContinuation(current, plan) {
+  // Never carry a paste, a tool request, a partial answer or another scene across a socket.
+  if (!localPreview() || plan.service || plan.target.kind !== 'plain' || plan.target.help) return;
+  const last = current.previousAnswer;
+  if (!last || last.session !== current.session || last.turn !== current.lastSpokeAt || current.replyOpen
+      || (last.turn && current.pasteTurn === last.turn)) return;
+  const text = Array.from(last.text.trim()).slice(-280).join('');
+  if (!text || /[<>]|https?:|\[paste #|\[USER TEXT #/i.test(text)) return;
+  return {continuation: text};
 }
 
 async function begin(current) {
@@ -2525,7 +2784,7 @@ function connect(current, credential) {
   current.cloneSent = cloning || undefined;
   // The agent on this computer keeps its tasks by call, across reconnects (local-agents.mjs); no gateway links it.
   if (current.computer?.kind === 'local') current.localCall ??= crypto.randomUUID();
-  const {sceneInstructions} = current.plan;
+  const {cue, instructions, memories, sceneInstructions} = callPrompt(current, methods.local && !publicDemo);
   const added = sessionHooks.map(hook => hook(current.plan, current) ?? {});
   if (publicDemo && current.plan.target.kind === 'plain' && current.computer?.kind === 'server') {
     current.requestedProject ??= 'blank-' + crypto.randomUUID().replaceAll('-', '');
@@ -2550,7 +2809,7 @@ function connect(current, credential) {
     query: Object.assign({}, ...added.map(part => part.query ?? {})),
     voiceSample: cloning ? cloning.pcm : '',
     agentId: current.computer?.kind === 'local' ? undefined : current.computer?.agent_id, voiceprint: focusActive(current) ? current.voiceprint.id : undefined, protocols: offeredProtocols(current.opus),
-    memories: current.plan.memories, tools: current.tools, instructions: current.plan.instructions,
+    memories, tools: current.tools, instructions,
     basePrompt: current.plan.basePrompt, withoutTools: current.plan.withoutTools, greeting: current.plan.greeting && !welcome});
   current.session = session;
   current.replyOpen = false;
@@ -2620,8 +2879,14 @@ function connect(current, credential) {
     }
     // Websites and games can describe themselves when a running call changes scenes.
     if (current.opener) {
-      // Answered, but a note to the agent on this computer: never attached to a hand-off (paste-refs.js).
-      if (session.sendText(current.opener) && session.userTexts?.length) session.userTexts.at(-1).note = true;
+      if (localPreview()) {
+        const {spoken} = current.opener;
+        session.sendJson(spoken
+          ? {type: 'input.text', role: 'tool', text: 'result connected', spoken}
+          : {type: 'input.text', role: 'user', text: cue, respond: true});
+      } else if (session.sendText(cue) && session.userTexts?.length) {
+        Object.assign(session.userTexts.at(-1), {note: true, opening: true});
+      }
       current.opener = '';
     }
     if (current.voice === 'clone' && info.voice !== 'clone')
@@ -2644,23 +2909,33 @@ function connect(current, credential) {
     if (current.downlink) current.downlink.afterAudio(() => { if (mine()) callback(); });
     else callback();
   };
+  const speech = current.toolSpeech = trackToolSpeech(current.audio, afterAudio);
   current.audio.onDrained = id => mine() && session.playbackDrained(id);
   session.on('audio', buffer => {
     if (!mine()) return;
+    if (current.replyOpen) speech.start();
     if (current.downlink) current.downlink.decode(buffer);
     else current.audio.play(buffer);
   });
-  session.on('audio.end', frame => afterAudio(() => current.audio.playback?.port.postMessage(frame)));
+  session.on('audio.end', frame => {
+    if (!mine()) return;
+    afterAudio(() => current.audio.playback?.port.postMessage(frame));
+    speech.finish();
+  });
   for (const type of ['audio.segment', 'audio.retract'])
     session.on(type, id => { if (mine()) current.audio.playback?.port.postMessage({type, id}); });
   session.on('flush', options => {
     if (!mine()) return;
-    if (options?.audioComplete) return afterAudio(() => current.audio.flush(options));
-    current.downlink?.flush();
-    current.audio.flush(options);
+    if (options?.audioComplete) afterAudio(() => current.audio.flush(options));
+    else {
+      current.downlink?.flush();
+      current.audio.flush(options);
+    }
+    speech.finish();
   });
   session.on('reply.started', () => {
     if (!mine()) return;
+    speech.finish();
     afterAudio(() => current.audio.playback?.port.postMessage({type: 'reply.started'}));
     current.replyOpen = true;
     if (current.trialEnding) current.trialFarewellStarted = true;
@@ -2669,6 +2944,8 @@ function connect(current, credential) {
     startBotCaption(current);
   });
   session.on('reply.text', ({delta}) => {
+    if (!mine()) return;
+    if (delta.trim()) speech.start();
     heard(current, delta);
     if (!current.bot) startBotCaption(current);
     clearTimeout(current.previewCaptionTimer);
@@ -2681,9 +2958,13 @@ function connect(current, credential) {
   session.on('yield', () => interruptBot(current));
   session.on('reply.done', ({reason}) => {
     if (!mine()) return;
+    speech.finish();
     current.replyOpen = reason === 'next_reply' || reason === 'context_limit';
     if (current.trialFarewellStarted && !current.replyOpen && reason !== 'yield') current.trialFarewellDoneAt = Date.now();
     if (reason === 'yield') interruptBot(current);
+    if (current.bot?.rawText?.trim() && (reason === 'eos' || reason === 'text_eos')) {
+      current.previousAnswer = {session, text: current.bot.rawText, turn: current.bot.userTurn};
+    }
     finishBot(current);
     // The line stays on the page a little after it is said, then clears.
     current.previewCaptionTimer = setTimeout(() => mine() && preview.caption(''), 6000);
@@ -2714,6 +2995,7 @@ function connect(current, credential) {
   });
   session.on('session.continued', ({reason}) => {
     if (!mine()) return;
+    speech.finish();
     current.replyOpen = false;
     finishBot(current);
     if (reason === 'tools_changed') return; // session.updated says what changed
@@ -2742,7 +3024,7 @@ function connect(current, credential) {
   session.on('tool_call', frame => {
     if (!mine()) return;
     current.toolCallAt = current.modelTurnAt = Date.now();
-    runClientTool(current, session, frame);
+    dispatchClientTool(current, session, frame);
   });
   session.on('confirm.request', req => mine() && askConfirm(current, req));
   session.on('agent.reconnecting', () => mine() && agentReconnecting(current, true));
@@ -3031,7 +3313,9 @@ function sceneOpener(plan) {
 }
 
 /** The switch itself: this conversation ends, and one in `plan`'s scene starts on the same call. */
-function swapScene(current, plan) {
+function swapScene(current, plan, {toneChange = false} = {}) {
+  const followup = toneChange && toneContinuation(current, plan);
+  current.previousAnswer = undefined;
   clearTimeout(current.switchTimer);
   current.switchTo = undefined;
   const old = current.session;
@@ -3046,19 +3330,24 @@ function swapScene(current, plan) {
     controlApi?.call('POST', `/control/agents/calls/${encodeURIComponent(current.localCall)}/end`, {}).catch(() => undefined);
     current.localCall = undefined;
   }
-  plan.greeting = Boolean(plan.target.help || sceneGreeting(plan.target.workspace?.name, plan.promptLanguage));
-  current.opener = sceneOpener(plan);
+  plan.greeting = (plan.tone || plan.target.kind === 'plain')
+    ? false : Boolean(plan.target.help || sceneGreeting(plan.target.workspace?.name, plan.promptLanguage));
+  current.opener = followup || nextDynamicOpener(plan, {switched: true}) || sceneOpener(plan);
+  const nextToneTag = plan.tone ? toneDisplay(plan.tone, plan.promptLanguage || promptLanguageChoice()).label : '';
+  const nextSceneTag = targetLabel(plan.target);
+  const nextLabel = plan.target.kind === 'plain' ? (nextToneTag || nextSceneTag) : (nextToneTag && nextSceneTag ? `${nextSceneTag} · ${nextToneTag}` : (nextSceneTag || nextToneTag));
   Object.assign(current, {mode: plan.callMode, agent: plan.agent, service: plan.service, plan, planKey: planKey(plan),
-    label: targetLabel(plan.target), pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools, tools: plan.tools,
+    label: nextLabel, pageToolsOnly: plan.pageToolsOnly, appTools: plan.appTools, tools: plan.tools,
     sessionMode: plan.sessionMode, computer: plan.computer, promptLanguage: plan.promptLanguage, tasks: new Map(),
     confirms: [], replyOpen: false, attempt: 0, queuedSince: 0, switchedAt: Date.now(), switchRetries: 0,
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
-    localTasks: undefined, heldResults: undefined, userSaidAt: undefined, modelTurnAt: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
+    localTasks: undefined, pasteTurn: undefined, pasteTasks: undefined, heldResults: undefined, userSaidAt: undefined, modelTurnAt: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
     lastSiteQuestion: undefined, lastUserText: undefined, serviceBackend: undefined, openingAudio: undefined});
   current.voiceWait?.settle(false);
   current.pasteWait?.end();
   finishBot(current);
   const divider = addCaption('system', plan.service ? tr('caption.connectedService', {name: plan.service.name})
+    : plan.tone ? `${plan.promptLanguage === 'zh' ? '模式切换' : 'Tone mode'} → ${toneDisplay(plan.tone, plan.promptLanguage || promptLanguageChoice()).label} (${(plan.promptLanguage || promptLanguageChoice()).toUpperCase()})`
     : tr('caption.sceneSwitched', {scene: current.label || tr('demo.plainCall')}));
   divider.el.classList.add('divider');
   renderCallScene();
@@ -3141,7 +3430,7 @@ function wireTalking() {
     cap.head.firstChild.textContent = tr('caption.youAttached');
     $('text').value = '';
     // Typed, a request as much as a spoken one: a game takes its next action for it.
-    call.lastSpokeAt = call.lastRequestAt = Date.now();
+    call.pasteTurn = call.lastSpokeAt = call.lastRequestAt = Date.now();
     toast(tr('text.attached'), 4500);
   });
   // Audio pasted or dropped on a call is a voice sample (pasteVoice); pasted text stays text for the box.
@@ -3172,16 +3461,19 @@ function wireTalking() {
 // On a call whose agent runs on this computer, a long typed text reaches the voice model shortened: the model wrote it
 // out again in its hand-off, and a 1,100-character delegate took 3.2 s, the reply's speech stopped meanwhile. The page
 // gives the agent the whole text with the next hand-off ([paste #n] or not: paste-refs.js).
-const LONG_TEXT_FOR_MODEL = 300;
+const LONG_TEXT_FOR_MODEL = 640;
 function sendUserText(current, text) {
   const session = current.session;
   if (current.computer?.kind !== 'local' || text.length <= LONG_TEXT_FOR_MODEL) return sendRespondingText(current, text);
+  const chars = Array.from(text);
+  if (chars.length <= LONG_TEXT_FOR_MODEL) return sendRespondingText(current, text);
   const n = (session.userTexts?.length ?? 0) + 1;
-  const lines = text.split('\n');
-  const lead = lines[0].length > 200 ? `${lines[0].slice(0, 200).trimEnd()}…` : lines[0];
-  return sendRespondingText(current, text, {modelText: `${lead}\n[Long paste #${n}: ${text.length} characters, ${lines.length} lines, `
-    + `shown here only in part. Your background agent gets all of it with your hand-off: refer to it as [paste #${n}], `
-    + 'never copy it out.]'});
+  // Preserve the request at either end. The full text stays local until a real hand-off.
+  const preview = chars.slice(0, 180).join('').trimEnd() + '…\n' + chars.slice(-80).join('').trimStart();
+  const hint = current.promptLanguage === 'zh'
+    ? `正文已缩短。需要全文时，委派给助手并引用 [paste #${n}]。`
+    : `Long paste #${n} shortened. If you need the full text, refer to it as [paste #${n}] in a hand-off.`;
+  return sendRespondingText(current, text, {modelText: preview + '\n' + hint});
 }
 
 function resetTalking() {
@@ -3224,6 +3516,7 @@ function renderCallScene() {
   const available = preview.show(target);
   $('previewToggle').hidden = !available;
   $('callTarget').textContent = call?.label ?? '';
+  syncLiveToneSelect();
   renderSceneTips();
   previewOn = previewFull = false;
   selectPane($('callPreview'), 'preview', available ? preview : undefined, $('callTabs'));
@@ -3779,10 +4072,89 @@ function noteDoneHere(current, topic) {
   current.doneHere = {topic, at: Date.now()};
 }
 
-async function runClientTool(current, session, frame) {
+// Text and audio for one reply can straddle the tool frame. Capture the boundary when the call
+// arrives, before the next reply can enter the decoder. A tool-only reply has no speech to wait for.
+function trackToolSpeech(audio, afterAudio) {
+  let speaking = false;
+  const waiting = new Set();
+  function finish() {
+    speaking = false;
+    if (!waiting.size) return;
+    // A barge-in discards outstanding Opus callbacks. Its flush calls finish again for any
+    // unfinished markers, now after the cut. Never make a pending action wait for another turn.
+    const ready = [...waiting];
+    afterAudio(() => {
+      const pending = ready.filter(resolve => waiting.delete(resolve));
+      if (pending.length) audio.whenPlayed().then(() => pending.forEach(resolve => resolve()));
+    });
+  }
+  return {
+    start() { speaking = true; },
+    finish,
+    wait() {
+      if (!audio.playback) return;
+      return new Promise(resolve => {
+        waiting.add(resolve);
+        if (!speaking) finish();
+      });
+    },
+  };
+}
+
+// A preview command may be one step of a longer request. Distinct model frames can legitimately
+// contain identical arguments. Serialize the page operations so each one sees the last one's result.
+function dispatchClientTool(current, session, frame) {
+  const name = frame.name;
+  const previewAction = methods.local && !publicDemo && (
+    (name === 'delegate' && current.computer?.kind === 'local' && current.computer.host === 'dsh')
+    || name === 'read_help' || name === 'get_settings' || name === 'open_view'
+    || PAGE_TOOL_NAMES.has(name) || isBrowsingTool(current.agent, name)
+    || (['voice-cloning', 'robot-yard'].includes(current.agent?.workspace)
+      && current.tools?.some(tool => tool.name === name)));
+  if (!previewAction) return runClientTool(current, session, frame);
+  if (current.previewQueue?.session !== session) {
+    current.previewQueue = {session, seen: new Set(), tail: Promise.resolve(), first: true};
+  }
+  const queue = current.previewQueue;
+  if (Number.isInteger(frame.frame)) {
+    const id = JSON.stringify([frame.frame, name, frame.arguments]);
+    if (queue.seen.has(id)) return queue.tail;
+    queue.seen.add(id);
+    if (queue.seen.size > 128) queue.seen.delete(queue.seen.values().next().value);
+  }
+  const played = queue.first || queue.turn !== current.lastRequestAt ? undefined : current.toolSpeech?.wait();
+  queue.turn = current.lastRequestAt;
+  queue.first = false;
+  queue.tail = queue.tail.then(async () => {
+    if (played) await played;
+    if (call !== current || current.session !== session) return;
+    await runClientTool(current, session, frame, true);
+  }).catch(error => {
+    if (call === current && current.session === session) {
+      session.sendToolResult(`result failed\n${error.message}`);
+      toolCaption(frame, {state: 'failed', note: error.message});
+    }
+  });
+  return queue.tail;
+}
+
+async function runClientTool(current, session, frame, previewAction = false) {
   if (current.switchTo) {
     toolCaption(frame, {state: 'skipped', note: tr('tool.switching')});
     return;
+  }
+  // The authenticated preview handles each DSH request once, including a new request with the
+  // same wording. Exclude private paste notes from the payload using the normal paste-refs path.
+  if (previewAction && frame.name === 'delegate' && current.computer?.host === 'dsh') {
+    const request = String(frame.arguments?.text ?? '');
+    const notes = (session.userTexts ?? []).map(item => item.opening ? {} : item);
+    if (onlyNotes(request, notes)) {
+      const error = 'result failed\nThe page supplied a status note without a task. Wait for a user request.';
+      session.sendToolResult(error);
+      toolCaption(frame, {state: 'failed', result: error, note: tr('tool.noteNotTask')});
+      return;
+    }
+    return runLocalDelegate(current, session, frame, true);
   }
   // The page has just done it (the voice changed on a pasted clip or by change_setting), and the model hands the same
   // request off as well ("And change your voice please."): dropped with no result, so the model falls quiet. A hand-off
@@ -3800,7 +4172,7 @@ async function runClientTool(current, session, frame) {
     }
   }
   // The page's own tools first: a store's call has change_setting too, so the caller can move on by voice.
-  if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame);
+  if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame, previewAction);
   if (current.service) return runServiceTool(current, session, frame);
   if (frame.name === 'delegate' && current.computer?.kind === 'local') return runLocalDelegate(current, session, frame);
   if (demoIsGame(current.agent) && (current.pageToolsOnly
@@ -3856,16 +4228,15 @@ async function runClientTool(current, session, frame) {
   }
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
   const browsing = isBrowsingTool(current.agent, frame.name);
-  if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000
-      && !(browsing && current.lastSpokeAt > current.lastClientTool.at)) return;
-  current.lastClientTool = {key, at: Date.now()};
-  // One page per request: after a result, the model tends to tour the site on its own, each result prompting the
-  // next call and reply. A call before the user has spoken again (microphone, noteVoice) is not run and gets no
-  // result: any answer, even a refusal, starts another turn, while none lets the model fall quiet.
-  // lastSpokeAt, not spokeAt: the caption placeholder (markUnrecognized) clears spokeAt as each reply starts.
-  if ((browsing || PAGE_TOOL_NAMES.has(frame.name)) && current.clientToolAt && !((current.lastSpokeAt ?? 0) > current.clientToolAt)) {
-    toolCaption(frame, {state: 'skipped', note: tr('tool.skipNotAsked')});
-    return;
+  if (!previewAction) {
+    if (current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000
+        && !(browsing && current.lastSpokeAt > current.lastClientTool.at)) return;
+    current.lastClientTool = {key, at: Date.now()};
+    // The hosted demo still limits unsolicited page tours to one operation per voice turn.
+    if ((browsing || PAGE_TOOL_NAMES.has(frame.name)) && current.clientToolAt && !((current.lastSpokeAt ?? 0) > current.clientToolAt)) {
+      toolCaption(frame, {state: 'skipped', note: tr('tool.skipNotAsked')});
+      return;
+    }
   }
   const started = performance.now();
   if (browsing) {
@@ -3873,7 +4244,11 @@ async function runClientTool(current, session, frame) {
     preview.showSources(false);
   }
   const result = await runDemoTool(current.agent, frame, current.heard ?? '', browsing ? preview.frame : null, showPage,
-    direction => current === call && session === current.session && preview.active && preview.navigateHistory(direction))
+    direction => current === call && session === current.session && preview.active && preview.navigateHistory(direction),
+    async screens => {
+      if (screens === 1) await current.toolSpeech?.wait();
+      return current === call && session === current.session && preview.active;
+    })
     .catch(error => ({error: error.message}));
   if (call !== current || current.session !== session) return;
   if (!result) {
@@ -3895,7 +4270,7 @@ async function runClientTool(current, session, frame) {
 const APP_TOOLS_PER_REQUEST = 4;
 
 /** One of the page's own tools (app-tools.js): open a page, read or change a setting, the preview, Help. */
-async function runPageAppTool(current, session, frame) {
+async function runPageAppTool(current, session, frame, previewAction = false) {
   const readHelp = frame.name === 'read_help';
   // A gateway lookup has already sent the answer to the model. Only move the view.
   if (readHelp && session.readyInfo?.fourhz_about === 1 && frame.fourhz_answered === true) {
@@ -3907,13 +4282,13 @@ async function runPageAppTool(current, session, frame) {
   }
   const inline = readHelp && session.readyInfo?.inline_read_help === true;
   const key = `${frame.name} ${JSON.stringify(frame.arguments ?? {})}`;
-  if (!inline && current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
+  if (!previewAction && !inline && current.lastClientTool?.key === key && Date.now() - current.lastClientTool.at < 3000) return;
   current.lastClientTool = {key, at: Date.now()};
   if ((current.lastSpokeAt ?? 0) > (current.appTurnAt ?? 0) || !current.appTurnAt) {
     current.appTurnAt = Date.now();
     current.appCalls = 0;
   }
-  if (++current.appCalls > APP_TOOLS_PER_REQUEST) {
+  if (!previewAction && ++current.appCalls > APP_TOOLS_PER_REQUEST) {
     toolCaption(frame, {state: 'skipped', note: tr('tool.skipNotAsked')});
     return;
   }
@@ -3952,12 +4327,15 @@ const VOICE_CONFIRM_MS = 15_000; // a voice applies between replies: after the l
  */
 function holdVoiceResult(current, session, frame, result, started) {
   const {awaitVoice, ...answer} = result;
-  const expectedVoice = publicDemo && answer.voice === 'default' ? 'default' : undefined;
+  const expectedVoice = publicDemo && answer.voice === 'default' ? 'default' : frame.name === 'use_voice' ? 'clone' : undefined;
   current.voiceWait?.settle(false);
+  let finish;
+  const confirmed = new Promise(resolve => { finish = resolve; });
   const wait = {expectedVoice, settle(ok, error) {
     if (current.voiceWait !== wait) return;
     clearTimeout(wait.timer);
     current.voiceWait = undefined;
+    finish();
     if (ok && expectedVoice === 'default') {
       Object.assign(current, {voice: VOICES[0].id, callClone: undefined, cloneSent: undefined, cloneName: undefined});
       noteDoneHere(current, 'voice');
@@ -3969,6 +4347,7 @@ function holdVoiceResult(current, session, frame, result, started) {
   }};
   wait.timer = setTimeout(() => wait.settle(false), VOICE_CONFIRM_MS);
   current.voiceWait = wait;
+  return confirmed;
 }
 
 const PASTE_WAIT_MS = 30_000; // change_setting clone asked before the paste: how long its answer waits for the clip
@@ -4007,11 +4386,13 @@ function holdPasteResult(current, session, frame, result, started) {
  * The local agent (local-agents.mjs) starts or steers work using the request text.
  * A model-generated kind never triggers the task card's Stop action.
  */
-async function runLocalDelegate(current, session, frame) {
+async function runLocalDelegate(current, session, frame, ordered = false) {
   const {text, kind} = frame.arguments ?? {};
   const request = typeof text === 'string' ? text.trim() : '';
   if (!request || (kind !== undefined && !['task', 'interrupt', 'cancel'].includes(kind))) {
-    toolCaption(frame, {state: 'skipped'});
+    const error = 'result failed\nA delegation needs a nonempty text and a valid task kind.';
+    session.sendToolResult(error);
+    toolCaption(frame, {state: 'failed', result: error});
     return;
   }
   // "Are you still there?" while a task runs is a question for the model, not a new instruction for the agent.
@@ -4020,15 +4401,27 @@ async function runLocalDelegate(current, session, frame) {
     toolCaption(frame, {state: 'answered', note: tr('tool.stillRunning')});
     return;
   }
-  // The model sometimes repeats a call on the next frames: one task is enough.
-  if (current.lastDelegate?.text === request && Date.now() - current.lastDelegate.at < 5000) return;
+  // Ordered tools are distinct model frames, including deliberate repeated actions.
+  if (!ordered && current.lastDelegate?.text === request && Date.now() - current.lastDelegate.at < 5000) return;
   current.lastDelegate = {text: request, at: Date.now()};
   try {
     // The agent cannot see the call: the texts the user typed or pasted go with the task (paste-refs.js).
-    const task = withUserTexts(request, session.userTexts ?? [], current.deliveredTexts ??= new Set());
-    await controlApi.call('POST', `/control/agents/${current.computer.host}/tasks`,
+    const texts = session.userTexts ?? [];
+    const delivered = new Set(current.deliveredTexts);
+    const task = withUserTexts(request, texts, delivered);
+    const turn = current.pasteTurn;
+    const last = texts.at(-1);
+    const copy = ordered && turn && turn === current.lastSpokeAt && (!kind || kind === 'task') && last && !last.note
+      && last.text.length <= LONG_TEXT_FOR_MODEL && (request === last.text.trim()
+        || request.toLowerCase() === `[paste #${texts.length}]` || request.toLowerCase() === `[user text #${texts.length}]`);
+    const accepted = await controlApi.call('POST', `/control/agents/${current.computer.host}/tasks`,
       {call: current.localCall, text: task, workspace: current.computer.workspace});
-    if (call !== current) return;
+    if (call !== current || current.session !== session) return;
+    const sent = current.deliveredTexts ??= new Set();
+    for (const n of delivered) sent.add(n);
+    if (copy && accepted?.task_id != null && !accepted.steered) {
+      (current.pasteTasks ??= new Map()).set(accepted.task_id, {turn, paste: last.text});
+    }
     toolCaption(frame, {state: 'delegated'});
     followLocalTasks(current);
   } catch (error) {
@@ -4069,7 +4462,10 @@ async function followLocalTasks(current) {
       } else if (record.type === 'task.result') {
         const task = finishLocalTask(tasks, record.task_id);
         if (!task) continue;
-        (current.heldResults ??= []).push({text: namedResult(record.text, task?.title, tasks.size > 1), at: Date.now()});
+        const source = current.pasteTasks?.get(record.task_id);
+        current.pasteTasks?.delete(record.task_id);
+        const copy = source && record.status === 'done' ? {...source, result: record.text?.replace(/^result done\n/, '')} : {};
+        (current.heldResults ??= []).push({...copy, text: namedResult(record.text, task.title, tasks.size > 1), at: Date.now()});
         deliverHeldResults(current);
       }
       const running = [...tasks.values()].find(task => task.live);
@@ -4103,6 +4499,34 @@ function quietForNews(current, now = Date.now()) {
     && now - (current.toolCallAt ?? 0) >= 2000;
 }
 
+// A local task may finish after the voice has already summarized the very same paste.
+// Keep the complete result card and all tool executions. Only avoid a second readout
+// of a successful paraphrase. New numbers, links, failures and later turns always speak.
+function pasteEcho(current, held) {
+  const last = current.previousAnswer;
+  if (!held.paste || !last || last.session !== current.session || current.replyOpen
+      || last.turn !== held.turn || current.lastSpokeAt !== held.turn) return false;
+  const {paste, result} = held;
+  if (!result || /https?:|\n\s*\x60\x60\x60|[=@/]|\b(?:failed|error|cannot|incorrect|correction)\b|失败|更正|有误|纠正|不对|出错/i.test(result)) return false;
+  const clean = s => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+  const reply = clean(last.text);
+  const line = clean(result);
+  if (reply.length < 25 || line.length < 25) return false;
+  if (reply.includes(line)) return true;
+  const negatives = s => s.match(/不(?!过|用)|没|无|未|(?:\b(?:never|no|not|cannot)\b)|n’t/gi)?.length ?? 0;
+  if (negatives(result) !== negatives(paste)) return false;
+  const numbers = s => s.match(/[-+]?\d+(?:[.,]\d+)?/g) ?? [];
+  const known = new Set(numbers(paste));
+  if (numbers(result).some(n => !known.has(n))) return false;
+  const pairs = s => new Set(Array.from({length: s.length - 1}, (_, i) => s.slice(i, i + 2)));
+  const source = pairs(clean(paste));
+  const spoken = pairs(reply);
+  const summary = [...pairs(line)];
+  const shared = summary.filter(pair => source.has(pair));
+  return shared.length >= 14 && shared.length >= .6 * summary.length
+    && shared.filter(pair => spoken.has(pair)).length >= .5 * shared.length;
+}
+
 /** Task results held for a quiet moment, one at a time; one held past RESULT_HOLD_MS goes as soon as nothing plays. */
 function deliverHeldResults(current) {
   const next = current.heldResults?.[0];
@@ -4110,7 +4534,7 @@ function deliverHeldResults(current) {
   const now = Date.now();
   const overdue = now - next.at >= RESULT_HOLD_MS && !current.playback?.playing;
   if (!quietForNews(current, now) && !overdue) return;
-  if (!current.session.sendToolResult(next.text)) return;
+  if (!pasteEcho(current, next) && !current.session.sendToolResult(next.text)) return;
   current.heldResults.shift();
   current.progressAt = now; // no progress line right on top of a result
 }
@@ -4632,7 +5056,7 @@ async function useClipVoice(current, session, frame, result, started) {
   Object.assign(current, {voice: 'clone', cloneSent: sample, callClone: sample,
     cloneName: typeof answer.voice === 'string' && answer.voice ? answer.voice : undefined});
   noteDoneHere(current, 'voice');
-  holdVoiceResult(current, session, frame, {...answer, awaitVoice: true}, started);
+  return holdVoiceResult(current, session, frame, {...answer, awaitVoice: true}, started);
 }
 
 /** The computer asks before a risky step; one sheet at a time, 120 s, no answer = refused by the computer. */
@@ -5045,7 +5469,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v149';
+const WEB_VERSION = 'v168';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

@@ -40,7 +40,6 @@
 }
 .ready-main { display: flex; flex-direction: column; gap: 28px; min-width: 0; container-type: inline-size; }
 .ready-hero { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.ready-eyebrow { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; color: var(--muted); font-size: 13px; letter-spacing: .04em; }
 .wave-bars { display: inline-flex; align-items: center; gap: 2px; }
 .wave-bars i { width: 3px; height: 6px; border-radius: 2px; background: var(--accent); }
 .wave-bars i:nth-child(2) { height: 10px; }

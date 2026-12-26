@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="pine" x1="0" x2="1" y1=".25" y2=".75">
+      <stop stop-color="#32c58c"/><stop offset=".5" stop-color="#07865e"/><stop offset="1" stop-color="#035445"/>
+    </linearGradient>
+    <linearGradient id="drift" x2=".2" y2="1">
+      <stop stop-color="#fff"/><stop offset="1" stop-color="#cae8ff"/>
+    </linearGradient>
+    <linearGradient id="gold" x2=".3" y2="1">
+      <stop stop-color="#fff1a4"/><stop offset=".6" stop-color="#ffcf43"/><stop offset="1" stop-color="#ff9423"/>
+    </linearGradient>
+    <radialGradient id="light">
+      <stop stop-color="#fff8bd" stop-opacity=".85"/><stop offset="1" stop-color="#ffb328" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="red" cx=".32" cy=".22" r=".8">
+      <stop stop-color="#ffb381"/><stop offset=".4" stop-color="#ff4a40"/><stop offset="1" stop-color="#d31239"/>
+    </radialGradient>
+    <path id="glint" d="M0-6Q1-1 5 0Q1 1 0 6Q-1 1-5 0Q-1-1 0-6" fill="#fffbd2"/>
+  </defs>
+  <use href="#glint" x="43" y="105"/><use href="#glint" x="151" y="77"/>
+  <use href="#glint" transform="translate(165 128) scale(.7)"/>
+  <path fill="#a2d8ff" d="M0 156Q32 134 89 158T200 139V200H0Z"/>
+  <path fill="url(#drift)" d="M0 159C62 138 103 187 200 143V200H0Z"/>
+  <ellipse cx="100" cy="169" rx="37" ry="5" fill="#9dcaf4"/>
+  <rect x="94" y="142" width="12" height="27" rx="2" fill="#77402e"/>
+  <path fill="url(#pine)" d="M100 87Q87 121 51 149Q43 158 73 156Q80 163 97 159Q111 166 123 157Q160 159 149 149Q112 117 100 87"/>
+  <path fill="url(#drift)" d="M52 148Q66 151 79 147Q84 154 100 151Q116 155 126 148Q137 152 148 148
+    Q161 160 126 158Q115 166 99 161Q86 166 75 158Q40 159 52 148"/>
+  <path fill="url(#pine)" d="M100 70Q90 97 63 120Q55 130 79 128Q88 135 100 131Q113 136 122 129Q146 130 137 120Q111 97 100 70"/>
+  <path fill="url(#drift)" d="M63 120Q73 122 81 118Q87 125 99 122Q111 126 121 120Q128 123 137 120Q148 133 122 129
+    Q113 137 99 132Q87 136 78 129Q54 131 63 120"/>
+  <path fill="url(#pine)" d="M98 60Q90 79 74 94Q64 104 88 103Q101 111 113 103Q136 104 126 94Q109 78 102 60Z"/>
+  <path fill="url(#drift)" d="M74 94Q82 97 90 93Q100 100 110 93Q118 97 126 94Q137 105 113 103Q101 112 87 103Q63 105 74 94"/>
+  <path fill="none" stroke="#ffe480" stroke-linecap="round" stroke-width="1.8" d="M76 116Q98 117 117 104M69 136Q104 144 129 129"/>
+  <g fill="url(#red)">
+    <circle cx="104" cy="85" r="4.5"/><circle cx="88" cy="115" r="4.5"/>
+    <circle cx="116" cy="114" r="4"/><circle cx="122" cy="141" r="5"/><circle cx="70" cy="143" r="4.5"/>
+  </g>
+  <g fill="url(#gold)">
+    <circle cx="89" cy="89" r="3"/><circle cx="102" cy="112" r="3.6"/>
+    <circle cx="87" cy="137" r="4"/><circle cx="105" cy="145" r="3.8"/><circle cx="134" cy="143" r="3.2"/>
+  </g>
+  <circle cx="100" cy="59" r="21" fill="url(#light)"/>
+  <path fill="url(#gold)" stroke="#fff1a4" stroke-width="1.4" stroke-linejoin="round"
+    d="M100 46L104 54L113 55.5L106 62L108 71L100 66.5L92 71L94 62L87 55.5L96 54Z"/>
+  <path fill="#fff" d="M12 187Q58 160 112 176T187 168L170 208H25Z" opacity=".65"/>
+</svg>

@@ -28,9 +28,38 @@ if (window.parent !== window) {
           && node.scrollHeight > node.clientHeight + 1 && /^(auto|scroll)$/.test(getComputedStyle(node).overflowY)) ?? root;
     const direction = call.arguments.direction;
     const before = area.scrollTop;
-    area.scrollBy({top: Math.round(area.clientHeight * 0.82) * (direction === 'up' ? -1 : 1), behavior: 'instant'});
-    const result = {ok: true, direction, moved: area.scrollTop !== before};
-    if (!result.moved) result.edge = direction === 'up' ? 'top' : 'bottom';
-    parent.postMessage({type: 'amphion.tool.result', id: call.id, result}, '*');
+    const step = Math.round(area.clientHeight * 0.82) * (direction === 'up' ? -1 : 1);
+    const edge = direction === 'up' ? 'top' : 'bottom';
+    const reply = result => parent.postMessage({type: 'amphion.tool.result', id: call.id, result}, '*');
+    if (step < 0 ? before <= 0 : before >= area.scrollHeight - area.clientHeight) {
+      return reply({ok: true, direction, moved: false, edge});
+    }
+
+    // The parent starts the next screen on our reply. Wait for this screen to land first.
+    // A viewport scroll emits scrollend on the document, a docs pane on the element.
+    const events = area === root ? document : area;
+    let idle, deadline;
+    const finish = () => {
+      clearTimeout(deadline);
+      clearTimeout(idle);
+      events.removeEventListener('scrollend', finish);
+      events.removeEventListener('scroll', progress);
+      const moved = area.scrollTop !== before;
+      reply(moved ? {ok: true, direction, moved} : {ok: false, direction, moved, error: 'page did not scroll'});
+    };
+    // Browsers without scrollend finish after a short pause in scroll events.
+    const progress = () => {
+      clearTimeout(idle);
+      idle = setTimeout(finish, 120);
+    };
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      area.scrollBy({top: step, behavior: 'instant'});
+      finish();
+      return;
+    }
+    events.addEventListener('scrollend', finish);
+    events.addEventListener('scroll', progress, {passive: true});
+    deadline = setTimeout(finish, 2500);
+    area.scrollBy({top: step, behavior: 'smooth'});
   });
 }

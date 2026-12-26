@@ -49,6 +49,7 @@ If AmphionLive already runs on the port, open that page instead.
                    ws://127.0.0.1:8765); its key, if it takes one, in AMPHIONLIVE_MODEL_KEY
   --prompt-profile <auto|training|reproduction|9b_reproduction|9b_deployment>
                    Prompt preview for the model server (use training for 1.7B / 4B, default: auto)
+  --dsh            Select local DSH for delegation in the authenticated tab at launch
   --no-open        Do not open a browser
   -h, --help       Show this help`);
   process.exit(0);
@@ -281,7 +282,8 @@ async function portTaken() {
 
 server.listen(port, '127.0.0.1', async () => {
   const at = server.address().port;
-  const controlUrl = `http://localhost:${at}/app/#control=${control.token}`;
+  const backend = process.argv.includes('--dsh') ? '&backend=dsh' : '';
+  const controlUrl = `http://localhost:${at}/app/#control=${control.token}${backend}`;
   if (desktopParent) {
     process.stdout.write(JSON.stringify({port: at, control: control.token}) + '\n');
     return;

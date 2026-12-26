@@ -21,10 +21,11 @@ it.each(['', '/demo-preview/preview-ticket'])('scrolls inside the frame and repo
   const parent = {postMessage: vi.fn()};
   const handlers = {};
   const root = {clientHeight: 100, scrollHeight: 500, scrollTop: 0,
-    scrollBy({top}) { this.scrollTop = Math.max(0, Math.min(400, this.scrollTop + top)); }};
+    scrollBy({top, behavior}) { expect(behavior).toBe('instant'); this.scrollTop = Math.max(0, Math.min(400, this.scrollTop + top)); }};
   const location = {pathname: prefix + '/billing/'};
   runInNewContext(config, {
-    window: {parent}, parent, location, document: {scrollingElement: root, head: {}},
+    window: {parent, matchMedia: () => ({matches: true})}, parent, location, clearTimeout,
+    document: Object.assign(new EventTarget(), {scrollingElement: root, head: {}}),
     MutationObserver: class { observe() {} },
     addEventListener: (name, fn) => { handlers[name] = fn; },
   });
@@ -46,6 +47,62 @@ it.each(['', '/demo-preview/preview-ticket'])('scrolls inside the frame and repo
   scroll(parent, 'up');
   expect(parent.postMessage).toHaveBeenLastCalledWith({type: 'amphion.tool.result', id: 's',
     result: {ok: true, direction: 'up', moved: false, edge: 'top'}}, '*');
+});
+
+it.each(['document', 'pane'])('waits for smooth scrolling in the %s before acknowledging a voice action', target => {
+  vi.useFakeTimers();
+  try {
+    const config = readFileSync(new URL('../demos/workspaces/fourhz/runtime-config.js', import.meta.url), 'utf8');
+    const parent = {postMessage: vi.fn()};
+    const handlers = {};
+    const pane = Object.assign(new EventTarget(), {clientHeight: 100, clientWidth: 100,
+      scrollHeight: 500, scrollTop: 0, scrollBy: vi.fn()});
+    const document = Object.assign(new EventTarget(), {head: {}, querySelectorAll: () => [pane],
+      scrollingElement: target === 'document' ? pane : {clientHeight: 100, scrollHeight: 100}});
+    const source = target === 'document' ? document : pane;
+    runInNewContext(config, {
+      window: {parent, matchMedia: () => ({matches: false})}, parent, document, innerHeight: 100, innerWidth: 100,
+      getComputedStyle: () => ({overflowY: 'auto'}), setTimeout, clearTimeout,
+      MutationObserver: class { observe() {} }, addEventListener: (name, fn) => { handlers[name] = fn; },
+    });
+    const scroll = (id, direction) => handlers.message({source: parent,
+      data: {type: 'amphion.tool', id, name: 'scroll', arguments: {direction}}});
+    scroll('a', 'down');
+    expect(pane.scrollBy).toHaveBeenCalledWith({top: 82, behavior: 'smooth'});
+    pane.scrollTop = 24;
+    source.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(80);
+    expect(parent.postMessage).not.toHaveBeenCalled();
+    pane.scrollTop = 82;
+    source.dispatchEvent(new Event('scrollend'));
+    expect(parent.postMessage).toHaveBeenCalledWith({type: 'amphion.tool.result', id: 'a',
+      result: {ok: true, direction: 'down', moved: true}}, '*');
+    scroll('b', 'up');
+    expect(pane.scrollBy).toHaveBeenLastCalledWith({top: -82, behavior: 'smooth'});
+    for (const y of [54, 25, 0]) {
+      pane.scrollTop = y;
+      source.dispatchEvent(new Event('scroll'));
+      vi.advanceTimersByTime(80);
+      expect(parent.postMessage).toHaveBeenCalledTimes(1);
+    }
+    vi.advanceTimersByTime(80);
+    expect(parent.postMessage).toHaveBeenLastCalledWith({type: 'amphion.tool.result', id: 'b',
+      result: {ok: true, direction: 'up', moved: true}}, '*');
+    source.dispatchEvent(new Event('scrollend'));
+    vi.runAllTimers();
+    expect(parent.postMessage).toHaveBeenCalledTimes(2);
+    scroll('c', 'up');
+    expect(pane.scrollBy).toHaveBeenCalledTimes(2);
+    expect(parent.postMessage).toHaveBeenLastCalledWith({type: 'amphion.tool.result', id: 'c',
+      result: {ok: true, direction: 'up', moved: false, edge: 'top'}}, '*');
+    scroll('d', 'down');
+    vi.runAllTimers();
+    expect(parent.postMessage).toHaveBeenLastCalledWith({type: 'amphion.tool.result', id: 'd',
+      result: {ok: false, direction: 'down', moved: false, error: 'page did not scroll'}}, '*');
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('advertises scrolling and history only in the browsing scene', async () => {
@@ -80,6 +137,18 @@ it('targets the active preview, ignores a different window, and rejects unsuppor
     expect(await scroll(args)).toHaveProperty('error');
   }
   expect(frame.contentWindow.postMessage).toHaveBeenCalledTimes(2);
+  for (const count of [null, '2.2', [2], true, 11, '003', 0]) expect(await scroll({direction: 'up', count})).toHaveProperty('error');
+  let finish;
+  const gate = new Promise(resolve => { finish = resolve; });
+  const move = runDemoTool(agent, {name: 'scroll', arguments: {direction: 'down', count: '3'}}, '', frame,
+    undefined, undefined, screens => screens === 1 ? gate : true);
+  await Promise.resolve();
+  expect(frame.contentWindow.postMessage).toHaveBeenCalledTimes(3);
+  finish(true);
+  expect(await move).toEqual({ok: true, direction: 'down', moved: true, screens: 3});
+  expect(frame.contentWindow.postMessage).toHaveBeenCalledTimes(5);
+  for (const [message] of frame.contentWindow.postMessage.mock.calls.slice(2))
+    expect(message.arguments).toEqual({direction: 'down'});
 });
 
 it('uses a bounded preview history without navigating the host or adding duplicate reloads', async () => {

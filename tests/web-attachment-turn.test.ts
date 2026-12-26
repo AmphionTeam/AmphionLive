@@ -9,8 +9,12 @@ const submit = app.slice(submitStart, app.indexOf('\n  });', submitStart) + '\n 
 const sendUserText = app.slice(app.indexOf('const LONG_TEXT_FOR_MODEL'), app.indexOf('function resetTalking()'));
 const openingAudio = app.slice(app.indexOf('function sendCallAudio('), app.indexOf('function wireAudio('));
 function page(computer = false) {
-  const sendText = vi.fn(() => true);
-  const call = {session: {ready: true, sendText}, computer, replyOpen: false, hearing: false};
+  const userTexts: Array<{text: string; note: boolean}> = [];
+  const sendText = vi.fn((text: string, options?: {respond?: boolean; modelText?: string}) => {
+    userTexts.push({text, note: options?.respond === false});
+    return true;
+  });
+  const call = {session: {ready: true, sendText, userTexts}, computer, replyOpen: false, hearing: false};
   const labels: Array<{textContent: string}> = [];
   const input = {value: ''};
   const form = new EventTarget();
@@ -58,11 +62,13 @@ it('keeps submitted text in the input when the session cannot send it', () => {
 it('shortens a long paste for the model when the agent runs on this computer, and keeps it whole for the agent', () => {
   const spec = `Hook this Firefly Grove game up to voice control. Keep everything else.\n${'1. Add tools.json. '.repeat(40).trim()}`;
   const local = page({kind: 'local'} as any);
-  (local.call.session as any).userTexts = [{text: 'hi', note: false}];
+  local.call.session.userTexts.push({text: 'hi', note: false});
   local.paste(spec);
   const [[text, options]] = local.sendText.mock.calls as any;
   expect(text).toBe(spec);
-  expect(options.modelText).toMatch(/^Hook this Firefly Grove game up to voice control\. Keep everything else\.\n\[Long paste #2: /);
+  expect(options.modelText).toMatch(/^Hook this Firefly Grove game up to voice control\. Keep everything else\./);
+  expect(options.modelText).toContain('…\n');
+  expect(options.modelText).toContain('tools.json.\nLong paste #2');
   expect(options.modelText).toContain('refer to it as [paste #2]');
   expect(options.modelText.length).toBeLessThan(400);
   for (const computer of [false, {kind: 'server'}]) {
@@ -73,4 +79,16 @@ it('shortens a long paste for the model when the agent runs on this computer, an
   const short = page({kind: 'local'} as any);
   short.paste('make it blue');
   expect(short.sendText.mock.calls).toEqual([['make it blue']]);
+});
+
+it('shortens only after 640 complete Unicode characters and confines the hint to the shortened input', () => {
+  const local = page({kind: 'local'} as any);
+  const boundary = '🍊'.repeat(640);
+  local.paste(boundary);
+  local.paste(boundary + '好');
+  const one = local.sendText.mock.calls as any;
+  expect(one[0]).toEqual([boundary]);
+  expect(one[1][1].modelText).toContain('[paste #2]');
+  expect(local.call.session.userTexts.map(entry => entry.text)).toEqual([boundary, boundary + '好']);
+  expect(one[1][1].modelText).not.toContain('\uFFFD');
 });

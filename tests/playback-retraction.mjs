@@ -9,11 +9,12 @@ import {AudioIO} from '../harness/hosts/web/audio.js';
 const source = readFileSync(new URL('../harness/hosts/web/playback-worklet.js', import.meta.url), 'utf8');
 function player(sampleRate = 48000) {
   let processor;
-  const drained = [], status = [];
+  const drained = [], status = [], played = [];
   const context = {
     currentTime: 0, sampleRate,
     AudioWorkletProcessor: class { port = {postMessage(message) {
       if (message.type === 'playback.drained') drained.push(message.id);
+      if (message.type === 'played') played.push(message.id);
       if (message.type === 'status') status.push(message);
     }}; },
     registerProcessor: (_, Processor) => { processor = new Processor(); },
@@ -23,6 +24,7 @@ function player(sampleRate = 48000) {
   return {
     send,
     drained,
+    played,
     status,
     end: (id, samples, allowance = samples) => send({type: 'audio.end', id, samples, finish_samples: allowance}),
     mark: id => send({type: 'audio.segment', id}),
@@ -36,6 +38,61 @@ function player(sampleRate = 48000) {
     },
   };
 }
+
+test('local marks wait for every queued sample even after server drain, before the next reply', () => {
+  for (const rate of [44100, 48000]) {
+    const p = player(rate);
+    p.push(1234, 14400);
+    p.send({type: 'reply.started'});
+    p.push(8192, 9600);
+    p.end('a', 9600, 4800);
+    p.send({type: 'mark', id: 1});
+    p.render(Math.ceil(rate * .45));
+    assert.deepEqual(p.drained, ['a']);
+    assert.deepEqual(p.played, []);
+    p.send({type: 'reply.started'});
+    p.send({type: 'pushf32', pcm: new Float32Array(9600).fill(.1).buffer});
+    p.send({type: 'mark', id: 2});
+    p.render(Math.floor(rate * .05) - 1);
+    assert.deepEqual(p.played, []);
+    p.render(1);
+    assert.deepEqual(p.played, [1]);
+    p.render(Math.ceil(rate * .2));
+    assert.deepEqual(p.played, [1, 2]);
+  }
+});
+
+test('local marks survive a cut or retraction without waiting for a later reply', () => {
+  const p = player();
+  p.send({type: 'mark', id: 1});
+  assert.deepEqual(p.played, [1]);
+  p.mark('cancel');
+  p.push(500, 12000);
+  p.send({type: 'mark', id: 2});
+  p.retract('cancel');
+  assert.deepEqual(p.played, [1, 2]);
+  p.mark('new');
+  p.push(500, 12000);
+  p.render(256);
+  p.send({type: 'mark', id: 3});
+  p.send({type: 'flush', bargeIn: true});
+  p.push(500, 12000);
+  p.render(239);
+  assert.deepEqual(p.played, [1, 2]);
+  p.render(1);
+  assert.deepEqual(p.played, [1, 2, 3]);
+});
+
+test('a mark during a protected greeting observes the end of that greeting', () => {
+  const p = player();
+  p.send({type: 'greeting', pcm: new Int16Array(512).fill(1000).buffer});
+  p.send({type: 'mark', id: 1});
+  p.send({type: 'flush'});
+  p.render(511);
+  assert.deepEqual(p.played, []);
+  p.render(1);
+  assert.deepEqual(p.played, [1]);
+});
 
 test('a stall fades down and back up across render blocks, with the same reprime threshold', () => {
   for (const rate of [44100, 48000]) {

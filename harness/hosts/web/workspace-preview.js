@@ -252,8 +252,9 @@ export function demoIsGame(agent) {
  */
 const PAGE_TOOLS = new Set(['show_page', 'read_page', 'search_site']);
 const BROWSE_TOOLS = [
-  {name: 'scroll', description: 'Scroll the current website preview up or down one screen. Keep the same page.',
-    parameters: {type: 'object', properties: {direction: {type: 'string', enum: ['up', 'down']}},
+  {name: 'scroll', description: 'Scroll the current website up or down. Set count to the total requested screens in one call, default 1.',
+    parameters: {type: 'object', properties: {direction: {type: 'string', enum: ['up', 'down']},
+      count: {type: 'integer', minimum: 1, maximum: 10, description: 'Total screens requested for this move, default 1.'}},
       required: ['direction'], additionalProperties: false}},
   {name: 'go_back', description: 'Go back one step in preview history. For a named page such as home or the playground, use show_page or read_page.',
     parameters: {type: 'object', properties: {}, required: [], additionalProperties: false}},
@@ -264,6 +265,35 @@ const BROWSE_TOOLS = [
 export function isBrowsingTool(agent, name) {
   const workspace = demoWorkspace(agent);
   return workspace?.name === 'fourhz' && Boolean(workspace.pages.length) && BROWSE_TOOLS.some(t => t.name === name);
+}
+
+// Mirror the visible Chinese list in the model schema. The page may still use English
+// identifiers. Restrict the translation to the built-in list, keeping custom tools intact.
+const VOICE_ZH = new Map([
+  ['Cute female voice', '可爱女声'], ['Low male voice', '低沉男声'], ['Anime character', '动漫角色'],
+  ['Whisper', '耳语'], ['Actor A', '演员 A'], ['President A', '总统 A'], ['President B', '总统 B'],
+  ['President C', '总统 C'], ['Vice President A', '副总统 A'],
+]);
+
+export function voiceToolsForLanguage(tools, lang) {
+  if (lang !== 'zh') return tools;
+  return tools.map(tool => {
+    const voice = tool.parameters?.properties?.voice;
+    if (tool.name !== 'use_voice' || !voice?.enum?.length || !voice.enum.every(name => VOICE_ZH.has(name))) return tool;
+    const names = voice.enum.map(name => VOICE_ZH.get(name));
+    const list = names.map((name, i) => `${i + 1} ${name}`).join('，');
+    return {...tool, description: `用户要求换声音时调用。按列表选名字：${list}。恢复原声用 change_setting。`,
+      parameters: {...tool.parameters, properties: {...tool.parameters.properties,
+        voice: {...voice, enum: names, description: '用户选择的名字'}}}};
+  });
+}
+
+function voiceCallForPage(call, tools) {
+  const value = call?.arguments?.voice;
+  if (call?.name !== 'use_voice' || !value) return call;
+  const names = tools.find(tool => tool.name === 'use_voice')?.parameters?.properties?.voice?.enum;
+  const name = names?.find(n => VOICE_ZH.get(n) === value);
+  return name ? {...call, arguments: {...call.arguments, voice: name}} : call;
 }
 
 export function demoSessionTools(agent) {
@@ -445,7 +475,7 @@ export async function answerFromSite(agent, request, heard = '', showPage) {
  * words (the user's, and the short line the model says before a call, in the user's language); the model tends to
  * ask for English pages whatever the user speaks, so Chinese words pick the Chinese page.
  */
-export async function runDemoTool(agent, call, heard = '', frame = null, showPage, navigateHistory) {
+export async function runDemoTool(agent, call, heard = '', frame = null, showPage, navigateHistory, beforeNextScroll) {
   const workspace = demoWorkspace(agent);
   if (workspace?.game || workspace?.source === 'local' || workspace?.kind === 'build') {
     if (!workspace.tools.some(tool => tool.name === call?.name)) return null;
@@ -455,7 +485,7 @@ export async function runDemoTool(agent, call, heard = '', frame = null, showPag
       return {ok: true, changed: false,
         message: 'The current voice was kept. Use a listed name to switch, or change_setting to restore the original voice.'};
     }
-    return callPage(frame, call);
+    return callPage(frame, workspace.name === 'voice-cloning' ? voiceCallForPage(call, workspace.tools) : call);
   }
   if (!workspace?.pages.length) return null;
   if (isBrowsingTool(agent, call?.name)) {
@@ -467,8 +497,28 @@ export async function runDemoTool(agent, call, heard = '', frame = null, showPag
       return navigateHistory?.(direction) ? {ok: true, [direction]: true}
         : {error: direction === 'back' ? 'no previous page in this preview' : 'no next page in this preview'};
     }
-    if (Object.keys(args).length !== 1 || !['up', 'down'].includes(args.direction)) return {error: 'expected up or down'};
-    return callPage(frame, call);
+    if (Object.keys(args).some(k => k !== 'direction' && k !== 'count')
+        || !['up', 'down'].includes(args.direction)) return {error: 'expected up or down'};
+    // Some models encode an integer argument as a decimal string. Never forward extra
+    // arguments to the iframe, which only accepts a single direction per operation.
+    const raw = Object.hasOwn(args, 'count') ? args.count : 1;
+    const count = typeof raw === 'string' && /^(?:[1-9]|10)$/.test(raw) ? Number(raw) : raw;
+    if (!Number.isInteger(count) || count < 1 || count > 10) return {error: 'count must be 1 to 10 screens'};
+    const one = {name: 'scroll', arguments: {direction: args.direction}};
+    if (count === 1) return callPage(frame, one);
+    const target = frame?.contentWindow;
+    const src = frame?.getAttribute('src');
+    let screens = 0;
+    for (; screens < count; screens++) {
+      if (screens && ((beforeNextScroll && !(await beforeNextScroll(screens))) ||
+          frame?.contentWindow !== target || frame?.getAttribute('src') !== src)) {
+        return {ok: false, error: 'preview changed', screens};
+      }
+      const result = await callPage(frame, one);
+      if (result.ok !== true || result.moved === false || result.error)
+        return {...result, screens, requested: count};
+    }
+    return {ok: true, direction: args.direction, moved: true, screens};
   }
   if (!PAGE_TOOLS.has(call?.name)) return null;
   const {page} = call.arguments ?? {};

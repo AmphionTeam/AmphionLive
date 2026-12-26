@@ -37,6 +37,8 @@ export class AudioIO {
     this.onLevel = () => {};
     this.onPlayback = () => {};
     this.onDrained = () => {};
+    this.playbackMarks = new Map();
+    this.nextPlaybackMark = 0;
     this.onInterrupted = () => {};
     this.muted = false;
     this.stopped = false;
@@ -101,6 +103,10 @@ export class AudioIO {
     this.playback.port.onmessage = event => {
       if (event.data.type === 'status') this.onPlayback(event.data);
       if (event.data.type === 'playback.drained') this.onDrained(event.data.id);
+      if (event.data.type === 'played') {
+        this.playbackMarks.get(event.data.id)?.();
+        this.playbackMarks.delete(event.data.id);
+      }
     };
     this.setMuted(this.muted);
 
@@ -143,6 +149,16 @@ export class AudioIO {
     this.playback?.port.postMessage({type: 'pushf32', pcm: samples.buffer}, [samples.buffer]);
   }
 
+  /** Resolve at the last sample queued so far. The server's playback.drained may allow a short tail. */
+  whenPlayed() {
+    if (!this.playback || this.stopped) return Promise.resolve();
+    return new Promise(resolve => {
+      const id = ++this.nextPlaybackMark;
+      this.playbackMarks.set(id, resolve);
+      this.playback.port.postMessage({type: 'mark', id});
+    });
+  }
+
   flush(options) {
     this.playback?.port.postMessage({type: 'flush', ...options});
   }
@@ -166,6 +182,8 @@ export class AudioIO {
 
   async stop() {
     this.stopped = true;
+    for (const resolve of this.playbackMarks.values()) resolve();
+    this.playbackMarks.clear();
     this.flush();
     this.releaseMic();
     try {

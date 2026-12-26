@@ -22,9 +22,15 @@ export function withUserTexts(request, texts, delivered) {
   const pending = texts.map((_, i) => i + 1)
     .filter(n => !texts[n - 1].note && !delivered.has(n) && !named.includes(n));
   for (const n of [...named, ...pending]) delivered.add(n);
+  // The model may copy a short paste verbatim into the task. It is already being
+  // delivered in that request. Do not add another copy in a "sent earlier" block.
+  const missing = pending.filter(n => {
+    const text = texts[n - 1].text?.trim();
+    return text && text !== request.trim() && (text.length < 24 || !request.includes(text));
+  });
   const blocks = [
     ...named.map(n => `Pasted text #${n}:\n${texts[n - 1].text}`),
-    ...pending.map(n => `Pasted text #${n} (sent earlier in this call):\n${texts[n - 1].text}`),
+    ...missing.map(n => `Pasted text #${n} (sent earlier in this call):\n${texts[n - 1].text}`),
   ];
   return blocks.length ? [body, ...blocks].join('\n\n') : request;
 }

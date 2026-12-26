@@ -28,3 +28,13 @@ it('fills in named texts, attaches the rest after them and never attaches a page
   expect([...delivered].sort()).toEqual([1, 3]);
   expect(withUserTexts('see [paste #9]', texts, delivered)).toBe('see [paste #9]');
 });
+
+it('does not append an already-copied paste twice, and still resolves a later explicit reference', () => {
+  const text = '广州今天晴到多云，早上有点霾，气温 7 到 13 度，现在约 10 度。';
+  const delivered = new Set<number>();
+  const texts = [{text, note: false}];
+  expect(withUserTexts(text, texts, delivered)).toBe(text);
+  expect(delivered.has(1)).toBe(true);
+  expect(withUserTexts('还有呢？', texts, delivered)).toBe('还有呢？');
+  expect(withUserTexts('翻译 [paste #1]', texts, delivered)).toContain(text);
+});
