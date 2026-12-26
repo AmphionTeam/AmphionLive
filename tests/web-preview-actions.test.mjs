@@ -165,7 +165,9 @@ it('adds the local calendar date to both scene contracts without sending a holid
   const plan = {sessionMode: 'delegation', memories: ['original'], sceneInstructions: 'Use real tools.'};
   const current = {plan, promptLanguage: 'zh', opener: '讲个段子。', computer: {host: 'dsh'}};
   const result = callPrompt(current, true, new Date(2026, 11, 26, 1));
-  expect(result.cue).toBe('圣诞快乐！');
+  expect(result.cue).toBe('你好！');
+  expect(result.sceneInstructions).toContain('圣诞假期');
+  expect(result.sceneInstructions).not.toContain('圣诞快乐');
   expect(result.sceneInstructions).toContain('2026年12月26日');
   expect(result.sceneInstructions).toContain('星期六');
   expect(result.memories.at(-1)).toContain('2026年12月26日');
@@ -180,11 +182,14 @@ it('keeps an English role prompt and the local date through New Year without a s
   const plan = {sessionMode: 'qa', instructions: 'Role: explorer.', memories: []};
   const current = {plan, promptLanguage: 'en', opener: 'Hello!'};
   const holiday = callPrompt(current, true, new Date(2026, 11, 25, 23));
-  expect(holiday.cue).toContain('Merry Christmas');
+  expect(holiday.cue).toBe('Hello!');
+  expect(holiday.instructions).toContain('Christmas holidays');
+  expect(callPrompt({...current, opener: {spoken:'Hello, love.'}}, true, new Date(2026,11,25)).cue).toBe('');
   expect(holiday.instructions).toContain('Role: explorer.');
   expect(holiday.instructions).toContain('Friday, December 25, 2026');
   const ordinary = callPrompt(current, true, new Date(2027, 0, 1, 0));
   expect(ordinary.cue).toBe('Hello!');
+  expect(ordinary.instructions).not.toContain('Christmas');
   expect(ordinary.instructions).toContain('Friday, January 1, 2027');
   expect(callPrompt(current, false, new Date(2026, 11, 25))).toMatchObject({cue: 'Hello!', instructions: plan.instructions});
 });
@@ -195,21 +200,47 @@ it('keeps Custom before the wild voice and retires outdated stored choices', () 
   expect(toneById('romantic')).toMatchObject({label: 'Lover', short: 'Lover', labelZh: '温柔调情', shortZh: '温柔调情'});
 });
 
-it('varies a full rotation of Lover calls without storing transcripts or resetting the holiday on a tone change', () => {
+it('varies a full rotation of Lover calls without storing transcripts or forcing a holiday greeting', () => {
   let history = {};
   const cues = new Set();
   for (let n = 0; n < 8; n++) {
     const opening = buildPreviewOpening('romantic', {lang: 'en', now: new Date(2026, 11, 25, 10), history});
-    expect(opening.cue.startsWith('Merry Christmas!')).toBe(n === 0);
-    expect(opening.cue).not.toMatch(/How.s your day|[()（）]|[Ss]ystem prompt/);
-    cues.add(opening.cue.replace('Merry Christmas! ', ''));
+    expect(opening.spoken).not.toContain('Merry Christmas');
+    expect(opening.spoken).not.toMatch(/How.s your day|[()（）]|[Ss]ystem prompt/);
+    cues.add(opening.spoken);
     history = opening.nextHistory;
     expect(Object.values(history).flat().every(Number.isInteger)).toBe(true);
   }
   expect(cues.size).toBe(8);
   const zh = buildPreviewOpening('romantic', {lang: 'zh', switched: true, now: new Date(2026, 11, 25), history});
-  expect(zh.cue).toMatch(/[\u4e00-\u9fa5]/);
-  expect(zh.cue).not.toContain('圣诞快乐');
+  expect(zh.spoken).toMatch(/[\u4e00-\u9fa5]/);
+  expect(zh.spoken).not.toContain('圣诞快乐');
+});
+
+it('opens Lover calls with a direct endearment in the interface language', () => {
+  for (const lang of ['en', 'zh']) {
+    for (const scene of ['', 'about', 'fourhz', 'voice-cloning', 'robot-yard', 'blank']) {
+      let history = {};
+      for (let n=0; n<12; n++) {
+        const {spoken, nextHistory} = buildPreviewOpening('romantic', {lang, scene, history});
+        expect(spoken).toMatch(lang === 'zh' ? /^(宝贝|亲爱的)，/ : /^(Darling|Sweetheart|My love),/);
+        history = nextHistory;
+      }
+    }
+  }
+});
+
+it('never invents a caller turn or a task to open a conversation', () => {
+  for (const lang of ['en', 'zh']) for (const {id} of TONE_MODES) {
+    let history = {};
+    for (let n = 0; n < 10; n++) {
+      const opening = buildPreviewOpening(id, {lang, history});
+      expect(opening.spoken).toBeTruthy();
+      expect(opening.cue).toBeUndefined();
+      expect(opening.spoken).not.toMatch(/Talk me into|Give me just|你想怎么跟我打招呼|先讲两句|delegate|[()（）]/);
+      history = opening.nextHistory;
+    }
+  }
 });
 
 it('opens page tools with speech alone and never reads internal descriptions or translates a custom persona', () => {
@@ -225,7 +256,7 @@ it('opens page tools with speech alone and never reads internal descriptions or 
         history = event.nextHistory;
       }
       expect(new Set(lines).size).toBe(4);
-      expect(buildPreviewOpening('custom', {lang, scene}).spoken).toBeUndefined();
+      expect(buildPreviewOpening('custom', {lang, scene}).spoken).toBeTruthy();
     }
   }
 });

@@ -26,7 +26,7 @@
 <body>
 <main class="app">
   <header class="app-header">
-    <button id="brandHome" type="button" class="wordmark" aria-label="AmphionLive: back to the main page" data-i18n-aria-label="nav.home"><span class="wordmark-amphion">Amphion</span><span class="wordmark-live">Live</span></button>
+    <button id="brandHome" type="button" class="wordmark" aria-label="AmphionLive: back to the main page" data-i18n-aria-label="nav.home"><span class="wordmark-amphion">Amphion</span><span class="wordmark-live">Live</span><span class="wordmark-live wordmark-version">1.1</span></button>
     <div class="app-header-end">
       <div class="language-menu">
         <button id="languageButton" type="button" class="language-button" aria-haspopup="menu" aria-expanded="false" aria-controls="languageList">
@@ -41,7 +41,7 @@
       <div class="status-chips">
         <button id="frontendChip" type="button" class="status-chip" aria-describedby="statusText">
           <span id="statusDot" class="status-mark"><span data-icon="x"></span></span><span class="status-k" data-i18n="status.frontend">Audio front end</span>
-          <span id="frontendName" class="status-v">AmphionLive-1.0</span>
+          <span id="frontendName" class="status-v">AmphionLive-1.1</span>
           <span id="statusText" class="visually-hidden" data-i18n="ready.checking">Checking the service…</span>
         </button>
         <button id="backendChip" type="button" class="status-chip">
@@ -113,7 +113,27 @@
   <!-- 对话：开始前 -->
   <section id="view-ready" class="view view-ready" hidden>
     <div class="chat-hero">
-      <div id="toneCard" class="tone-pills" role="group" aria-label="Voice style"></div>
+      <div class="persona-row">
+        <span class="persona-label">
+          <span id="personaLabel">Persona</span>
+          <svg class="signature-en" viewBox="0 0 185 75" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <g transform="translate(10 1) skewX(-14) rotate(-5 85 36)">
+              <path stroke-width="4.8" d="M6 29C-6 15 37-1 49 11C59 23 33 37 15 34M27 14C24 25 17 46 14 55"/>
+              <path stroke-width="4.5" d="M33 44C42 43 54 32 46 30C38 28 28 54 43 52Q49 51 55 44M60 30L56 51C58 40 65 27 73 31M93 31C90 25 80 32 81 36C82 40 91 43 88 47C86 53 76 54 73 50C79 47 92 52 100 39M113 33C109 26 96 38 98 48C100 59 116 47 113 36C111 29 105 37 113 39C118 41 123 36 127 31L122 50C129 35 145 22 140 37C132 57 142 50 149 42M166 33C163 26 148 34 148 47C148 56 158 49 166 32C159 59 172 48 178 38"/>
+              <path class="pen-swash" stroke-width="2.7" d="M17 66Q75 54 155 60Q126 60 111 64"/>
+            </g>
+          </svg>
+          <svg class="signature-zh" viewBox="0 0 116 69" aria-hidden="true" fill="currentColor">
+            <g transform="skewX(-9) translate(5 0)">
+              <path d="M28 6Q31 3 38 7Q41 9 37 15L33 25Q27 48 6 55Q-1 56 6 51Q26 35 29 13Z"/>
+              <path d="M31 23Q33 22 35 27Q41 40 54 48Q61 54 53 54Q40 55 31 29Z"/>
+              <path d="M60 7Q69 6 72 12Q73 19 67 17Q64 16 60 7M55 26Q55 24 61 25L69 22Q74 22 72 29L68 42L77 36Q81 34 79 38L67 51Q63 55 61 48L66 29L60 31Q56 30 55 26M76 26Q81 19 80 11L83 10L95 7Q102 7 100 13L98 18L110 17Q114 18 109 22Q89 28 92 18L94 12L86 14Q83 26 76 26M79 31Q80 28 85 29L99 26Q106 26 103 31Q96 44 76 55Q68 59 73 53Q89 42 95 32L84 35Q80 35 79 31M82 37Q83 35 87 38Q98 46 111 49Q119 53 110 55Q99 56 82 37"/>
+              <path class="pen-swash" d="M10 64 Q45 54 103 60 Q56 59 16 67Z"/>
+            </g>
+          </svg>
+        </span>
+        <div id="toneCard" class="tone-pills" role="group" aria-labelledby="personaLabel"></div>
+      </div>
       <textarea id="toneCustomInput" class="input tone-custom-input" rows="3" hidden></textarea>
       <h1 data-i18n="ready.heading">What would you like to talk about?</h1>
       <div id="orbSlot" class="orb-slot orb-slot-hero" aria-hidden="true"></div>

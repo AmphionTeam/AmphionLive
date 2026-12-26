@@ -32,7 +32,7 @@ import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
 import {loadGreetingAudio, sceneGreeting} from './scene-greetings.js';
 import {loadReportSample, renderBenchmarks} from './info-report.js';
 import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from './trial-limit.js';
-import {DEFAULT_TONE_ID, TONE_MODES, buildDynamicOpener, buildPreviewOpening, buildSceneDynamicOpener, timeOfDayLabel, resolveTonePrompt, toneById, toneDisplay} from './tone-modes.js';
+import {DEFAULT_TONE_ID, TONE_MODES, buildDynamicOpener, buildPreviewOpening, openingMessage, storyGuidance, buildSceneDynamicOpener, timeOfDayLabel, resolveTonePrompt, toneById, toneDisplay} from './tone-modes.js';
 
 const $ = id => document.getElementById(id);
 const tr = messages(APP_TEXT);
@@ -786,12 +786,12 @@ function loadOpenerHistory() {
 
 function nextDynamicOpener(plan, {switched = false} = {}) {
   if (localPreview()) {
-    if (plan.service) return '';
-    const scene = plan.target.help ? 'about' : plan.target.workspace?.name;
+    const scene = plan.service ? 'order' : plan.target.help ? 'about' : plan.target.workspace?.name;
     const {nextHistory, ...opening} = buildPreviewOpening(plan.tone?.id, {
-      lang: plan.promptLanguage, scene, history: loadOpenerHistory(), switched,
+      lang: plan.promptLanguage ?? serviceLanguage(), scene, history: loadOpenerHistory(), switched,
     });
     pref.set(PREFS.recentOpeners, JSON.stringify(nextHistory));
+    plan.greeting = false;
     return opening;
   }
   const isScene = plan?.target?.kind !== 'plain' || Boolean(plan?.target?.help);
@@ -834,7 +834,7 @@ function wireToneModes() {
   const lang = promptLanguageChoice();
   const card = $('toneCard');
   const live = $('liveToneSelect');
-  card.setAttribute('aria-label', lang === 'zh' ? '语气' : 'Voice style');
+  $('personaLabel').textContent = lang === 'zh' ? '人设' : 'Persona';
   live.setAttribute('aria-label', lang === 'zh' ? '切换语气' : 'Change tone');
   for (const tone of TONE_MODES) {
     const label = toneDisplay(tone, lang).label;
@@ -866,11 +866,29 @@ function selectToneMode(id) {
   toneMode = toneById(id).id;
   pref.set(PREFS.toneMode, toneMode);
   renderToneCard();
+  showPersonaChange();
   if (call) swapScene(call, sessionPlan(call.plan.target), {toneChange: true});
   else if (toneMode === 'custom') $('toneCustomInput').focus();
 }
 
+function showPersonaChange() {
+  const label = call ? $('liveToneWrap') : $('personaLabel').parentElement;
+  const spark = node('span', 'persona-spark');
+  spark.setAttribute('aria-hidden', 'true');
+  label.append(spark);
+  const motion = {
+    open: ['translate(-5px, -5px) rotate(-18deg)', 'translate(4px, -17px) rotate(24deg)'],
+    romantic: ['translate(-5px, -3px) scale(1.25)', 'translate(3px, -22px) scale(.85)'],
+    storyteller: ['translate(1px, -8px) rotate(90deg)', 'translate(0, -17px) rotate(210deg)'],
+    custom: ['translate(-6px, -4px) rotate(-65deg)', 'translate(4px, -13px) rotate(-40deg)'],
+    unhinged: ['translate(3px, -5px) scale(1.55) rotate(-22deg)', 'translate(-4px, -19px) rotate(16deg)'],
+  }[toneMode];
+  spark.animate([{opacity: 0, transform: 'scale(.25)'}, {opacity: 1, transform: motion[0], offset: .35},
+    {opacity: 0, transform: motion[1]}], {duration: 640, easing: 'ease-out'}).finished.finally(() => spark.remove());
+}
+
 function renderToneCard() {
+  document.documentElement.dataset.persona = toneMode;
   $('toneCustomInput').hidden = toneMode !== 'custom';
   for (const button of $('toneCard').querySelectorAll('[data-tone]')) {
     button.setAttribute('aria-pressed', String(button.dataset.tone === toneMode));
@@ -1971,7 +1989,7 @@ function renderStatusChips() {
     checking: ['', tr('status.checking')], unknown: ['down', tr('status.unknown')]}[frontendHealth];
   $('statusDot').dataset.state = front[0];
   $('statusText').textContent = front[1];
-  $('frontendName').textContent = 'AmphionLive-1.0';
+  $('frontendName').textContent = 'AmphionLive-1.1';
   $('frontendChip').title = `${tr('status.frontend')}: AmphionLive-1.0 · ${front[1]}${call?.model ? ` · ${call.model}` : ''}\n${serverUrl()}`;
   const agent = selectedAgent();
   const host = chosenHost();
@@ -2417,11 +2435,11 @@ function previewContext(plan, tone, lang) {
       ? '你带我试听声音。只在我要求换声时先调 use_voice，填对应的中文名，等切换成功再说话。'
       : 'Help me try voices. Only for a switch request, call use_voice first with the listed name matching my choice. Wait for success before speaking.',
     'robot-yard': zh
-      ? '你陪我玩机器人仓库，操控蓝色机器人躲红色守卫。移动先调 move_robot，指定目标用 go_to，看局面用 look。按结果说话。'
-      : 'Drive the blue robot past the red guards in Robot Yard. Use move_robot for moves, go_to for targets and look for the board. Act first, then report the result.',
+      ? '问局面或建议只用 look。只有我下令才用 move_robot 或 go_to 移动。报完结果等我。'
+      : 'Use look alone for questions about the board. Only move on my command with move_robot or go_to. Report the result and wait.',
     fourhz: zh
-      ? '你带我逛四赫兹。先操作再说话。开页面用 show_page，问内容用 read_page，翻屏用 scroll，多屏时用 count 指定屏数。首页 /，体验 /transcribe/，价格 /billing/，文档 /docs/start/。'
-      : 'Guide me around Four Hertz. Use show_page to open, read_page to answer and scroll with count for multiple screens. Act before speaking. Home /, playground /transcribe/, prices /billing/, docs /docs/start/.',
+      ? '开网页用 show_page，问内容用 read_page，翻屏用 scroll 和 count。只做我点名的操作，做完等我。'
+      : 'Use show_page to open, read_page for questions and scroll with count for screens. Do only the steps I ask for, then wait.',
     about: zh
       ? '你是 AmphionLive 讲解员。每个问题或追问先调 read_help，按提问语言和返回内容回答。语音编排框架用 harness。'
       : 'Guide me through AmphionLive. Call read_help before answering each question or follow-up, in my language. Use harness for voice orchestration.',
@@ -2433,11 +2451,14 @@ function previewContext(plan, tone, lang) {
     if (scene) lines.push(...plan.memories);
     if (plan.tools.some(t => t.name === 'read_help'))
       lines.push(zh ? '仅查 AmphionLive 文档时用 read_help。' : 'Use read_help first for AmphionLive questions.');
-    if (plan.computer) lines.push(zh ? '自己答过就别再委派。需要查资料或操作电脑，先调 delegate，等结果再答一次。' : 'If you can answer, do so once without delegating. For lookups or computer tasks call delegate first, then answer from its result.');
   }
+  if (plan.computer) lines.push(zh
+    ? '用户让你委派、查实时信息或操作电脑时，先调 delegate，等结果再答。普通聊天直接答一次。'
+    : 'For explicit handoffs, live lookups or computer tasks, call delegate first and answer from the result. Reply directly to ordinary chat.');
   // Supply a single short system prompt; the default delegation template includes standing
   // paste instructions. Explicit session tools and backend selection remain independent.
   const extra = sessionHooks.flatMap(hook => hook(plan)?.memories ?? []);
+  if (!scene) lines.push(storyGuidance(plan.tone?.id, lang));
   plan.instructions = [...lines, ...extra].filter(Boolean).join('\n');
   plan.memories = [];
   plan.basePrompt = false;
@@ -2448,8 +2469,12 @@ function sessionPlan(target = selectedTarget()) {
   const activeTone = toneMode === 'default' ? {id: 'default'}
     : toneById(toneMode === 'custom' && !toneCustom.trim() ? DEFAULT_TONE_ID : toneMode);
   const lang = promptLanguageChoice();
-  const tonePrompt = activeTone.id !== 'default' ? resolveTonePrompt(activeTone.id, toneCustom, lang) : '';
-  const hasTone = Boolean(activeTone.id !== 'default' && tonePrompt);
+  const style = activeTone.id !== 'default' ? resolveTonePrompt(activeTone.id, toneCustom, lang) : '';
+  const zh = lang === 'zh';
+  const identity = zh ? '你叫 AmphionLive。被问到名字或身份，先说“我叫 AmphionLive”。' : 'Your name is AmphionLive. If asked who you are, start with “I’m AmphionLive.”';
+  const tonePrompt = style && activeTone.id !== 'custom' && target.kind !== 'service' && localPreview()
+    ? identity + '\n' + style : style;
+  const hasTone = Boolean(tonePrompt);
   const promptLanguage = lang;
   if (target.kind === 'service') {
     const store = target.store;
@@ -2655,9 +2680,14 @@ function callPrompt(current, local, now = new Date()) {
   const zh = current.promptLanguage === 'zh';
   const date = now.toLocaleDateString(zh ? 'zh-CN' : 'en-US', {dateStyle: 'full'});
   const period = timeOfDayLabel(now, zh ? 'zh' : 'en');
-  const note = zh ? `今天是${date}，现在是${period}。` : `Today is ${date}. It’s ${period} here.`;
-  const christmas = !current.switchedAt && now.getMonth() === 11 && now.getDate() >= 24 && now.getDate() <= 26;
-  let cue = opener ? (christmas ? (zh ? '圣诞快乐！' : 'Merry Christmas!') : (zh ? '你好！' : 'Hello!')) : '';
+  const christmas = now.getMonth() === 11 && now.getDate() >= 24 && now.getDate() <= 26;
+  const season = christmas
+    ? (now.getDate() === 26
+      ? (zh ? '正值圣诞假期，昨天是圣诞节。' : 'It’s the Christmas holidays. Christmas Day was yesterday.')
+      : (zh ? '正值圣诞假期。' : 'It’s the Christmas holidays.'))
+    : '';
+  const note = zh ? `今天是${date}，现在是${period}。${season}` : `Today is ${date}. It’s ${period} here. ${season}`.trim();
+  let cue = opener && !opener.spoken && !opener.live ? (zh ? '你好！' : 'Hello!') : '';
   if (opener?.cue) cue = opener.cue;
   if (opener?.continuation) {
     const line = JSON.stringify(opener.continuation);
@@ -2880,10 +2910,9 @@ function connect(current, credential) {
     // Websites and games can describe themselves when a running call changes scenes.
     if (current.opener) {
       if (localPreview()) {
-        const {spoken} = current.opener;
-        session.sendJson(spoken
-          ? {type: 'input.text', role: 'tool', text: 'result connected', spoken}
-          : {type: 'input.text', role: 'user', text: cue, respond: true});
+        const message = openingMessage(current.opener, info);
+        if (message) session.sendJson(message);
+        else if (!current.opener.live && cue) session.sendJson({type: 'input.text', role: 'user', text: cue, respond: true});
       } else if (session.sendText(cue) && session.userTexts?.length) {
         Object.assign(session.userTexts.at(-1), {note: true, opening: true});
       }
@@ -3424,7 +3453,7 @@ function wireTalking() {
       $('text').value = '';
       return void openAudioPath(path);
     }
-    if (!sendUserText(call, text)) return;
+    if (!sendRespondingText(call, text)) return;
     const cap = addCaption('user', text);
     cap.el.classList.add('attached');
     cap.head.firstChild.textContent = tr('caption.youAttached');
@@ -3458,24 +3487,6 @@ function wireTalking() {
   $('busyCancel').addEventListener('click', () => endCall(tr('queue.cancelled')));
 }
 
-// On a call whose agent runs on this computer, a long typed text reaches the voice model shortened: the model wrote it
-// out again in its hand-off, and a 1,100-character delegate took 3.2 s, the reply's speech stopped meanwhile. The page
-// gives the agent the whole text with the next hand-off ([paste #n] or not: paste-refs.js).
-const LONG_TEXT_FOR_MODEL = 640;
-function sendUserText(current, text) {
-  const session = current.session;
-  if (current.computer?.kind !== 'local' || text.length <= LONG_TEXT_FOR_MODEL) return sendRespondingText(current, text);
-  const chars = Array.from(text);
-  if (chars.length <= LONG_TEXT_FOR_MODEL) return sendRespondingText(current, text);
-  const n = (session.userTexts?.length ?? 0) + 1;
-  // Preserve the request at either end. The full text stays local until a real hand-off.
-  const preview = chars.slice(0, 180).join('').trimEnd() + '…\n' + chars.slice(-80).join('').trimStart();
-  const hint = current.promptLanguage === 'zh'
-    ? `正文已缩短。需要全文时，委派给助手并引用 [paste #${n}]。`
-    : `Long paste #${n} shortened. If you need the full text, refer to it as [paste #${n}] in a hand-off.`;
-  return sendRespondingText(current, text, {modelText: preview + '\n' + hint});
-}
-
 function resetTalking() {
   $('text').value = '';
   $('captions').replaceChildren();
@@ -3492,8 +3503,8 @@ function resetTalking() {
 function renderSceneTips() {
   const scene = call?.plan.target.help ? 'about' : call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
   $('sceneTip').classList.toggle('scene-tip-centered', scene === 'normal');
-  const guide = call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice(), Boolean(call.computer)) : undefined;
-  showTips(guide?.tips, call, guide?.fixedTipCount);
+  const guide = call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice(), Boolean(call.computer), call.plan.tone?.id) : undefined;
+  showTips(guide?.tips, call);
 }
 
 /** The parts of the call view that follow its scene, drawn again when the call moves to another (switchScene). */
@@ -4412,7 +4423,7 @@ async function runLocalDelegate(current, session, frame, ordered = false) {
     const turn = current.pasteTurn;
     const last = texts.at(-1);
     const copy = ordered && turn && turn === current.lastSpokeAt && (!kind || kind === 'task') && last && !last.note
-      && last.text.length <= LONG_TEXT_FOR_MODEL && (request === last.text.trim()
+      && (request === last.text.trim()
         || request.toLowerCase() === `[paste #${texts.length}]` || request.toLowerCase() === `[user text #${texts.length}]`);
     const accepted = await controlApi.call('POST', `/control/agents/${current.computer.host}/tasks`,
       {call: current.localCall, text: task, workspace: current.computer.workspace});
@@ -5469,7 +5480,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v168';
+const WEB_VERSION = 'v175';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

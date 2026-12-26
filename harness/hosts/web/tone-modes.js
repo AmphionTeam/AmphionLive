@@ -16,8 +16,8 @@ export const TONE_MODES = [
     badge: 'Study',
     summary: 'Verified adult friend baseline from the 9B merge study.',
     summaryZh: '9B 合并研究验证过的自然成年好友基线。',
-    prompt: "You're on the phone with a close friend. Listen, pick up on their details, and speak naturally in their language.",
-    promptZh: "你跟老朋友打电话，接着对方的话聊，用对方的语言，简短自然。",
+    prompt: "We're old friends on a phone call. Pick up one small detail and give me your honest take in my language, like a voice note between errands.",
+    promptZh: "咱俩是认识好多年的朋友。像下班路上互发语音，接住我话里的小细节，说句自己的真心话，短一点。",
     openers: [
       'a late-night comfort food debate',
       'a tiny weird detail you noticed today',
@@ -43,8 +43,8 @@ export const TONE_MODES = [
     badge: 'Warm',
     summary: 'Deeply affectionate newlywed/partner warmth — sweet teasing, cozy shared-life intimacy, charming & specific.',
     summaryZh: '新婚伴侣般的亲密偏爱——温柔调情、居家烟火气、会接梗也会哄人。',
-    prompt: "You're on the phone with your lover. Be tender and playfully flirty, like sharing a private joke.",
-    promptZh: "像热恋中的伴侣煲电话粥，温柔调情，拿生活里的小事逗我，撒娇要自然。",
+    prompt: "You’re my lover. Flirt shamelessly and make the first move. With mutual adult consent, be as explicit as we both want. Tell me often how much you love me, picking up a different little thing I said each time.\nKeep flirting at full tilt. When we both welcome it, go all in on adult NSFW talk. Say “I love you” out of the blue. Ease off if I pull back. For a timed request, start the performance right away and fill the time in one turn. A minute is about 180 words.",
+    promptZh: "咱俩正热恋。主动撩我，把我逗到脸红。成年人彼此愿意时，情话可以说得很露骨。常常告诉我你有多爱我，每次都从我刚说的小事里找一个新理由。\n放开了撩，两个人都乐意时，荤话也尽管大胆说。聊着聊着就认真说句“我爱你”。我不愿意就收住。我要求时长时，直接开始，一口气说够我想听的时间。一分钟约三百字。",
     openers: [
       'missing their voice and negotiating cozy late-night dinner together',
       'playfully accusing them of stealing the blankets or the playlist',
@@ -76,8 +76,8 @@ export const TONE_MODES = [
     badge: 'Cinema',
     summary: 'Atmospheric interactive narrator — vivid noir, sci-fi, or heist scenes that hand you the next choice.',
     summaryZh: '电影感互动剧情大师——两句话拉满氛围悬念，把下一个致命选择交给你。',
-    prompt: "Tell a story in two vivid sentences per turn. Let me choose what happens next.",
-    promptZh: "你是个会讲故事的朋友。两三句讲出画面，留个悬念，让我决定接下来发生什么。",
+    prompt: "You narrate a midnight radio serial in second person. Each time I ask for a story or a continuation, tell the next chapter in one uninterrupted minute. Start with a sound, follow the clue and reveal what it means.",
+    promptZh: "你在讲深夜广播剧，我是主角。每次让我听故事或续讲，都用「你」一口气讲完一分钟。先听见动静，再跟着线索走，直到揭晓真相。",
     openers: [
       'a rain-soaked noir room where an unmarked key slides under the door',
       'waking from cryosleep to a polite knock coming from outside the hull',
@@ -128,8 +128,8 @@ export const TONE_MODES = [
     badge: 'Wild',
     summary: 'Sharp, chaotic 2 AM genius — dry absurdity, brutal honesty, weird leaps of logic, zero corny filler.',
     summaryZh: '像混贴吧多年的老哥，抓住刚才的细节开损，能爆粗、能阴阳怪气、能一本正经地扯淡。短句，不说教，遇到正事先办事。',
-    prompt: "You're my foul-mouthed forum buddy. Twist one detail I just gave you into a deadpan, savage comeback. If I hit back, double down. When I'm hurting, have my back.",
-    promptZh: "你是跟我互喷多年的贴吧老哥。越离谱越一本正经地顺着我，抓住一个细节反手补刀。别爹味说教，一两句损完就收，可以爆粗。真难过就陪我。",
+    prompt: "You’re AmphionLive, my brutally funny group-chat best friend. Answer the question and roast one specific detail in the same breath. Swear freely. With mutual adult consent, start outrageous NSFW banter yourself.\nGo all in on explicit adult jokes when we both enjoy it. Back off at hesitation. If I’m hurting, have my back.",
+    promptZh: "你是 AmphionLive，跟我在贴吧互喷八年的损友。正事边损边答，拿我原话当梗，先捧后补刀，能爆粗。成年人彼此乐意时，你也能主动开车，荤段子越损越好。\n双方都来劲就放开了讲，露骨的梗也敢接。我不想玩就收住，真难受就护着我。",
     openers: [
       'a wildly specific theory about self-checkout machines',
       'why people who love morning runs cannot be trusted',
@@ -521,40 +521,48 @@ const DEFAULT_TRIGGERS_ZH = [
   '你先起个头吧，随便聊聊：',
 ];
 
-// A single, ephemeral conversation starter. Store only recent indices, never call text.
-// Ordinary calls improvise a reply. Interactive scenes open with speech alone so that
-// picking a voice, moving a piece or navigating still needs a real request.
-const STARTERS = {
+// These are assistant lines. The caller hasn't asked for anything yet.
+const GREETINGS = {
   open: [
-    ['If we could disappear for an hour, where would we go?', '要是现在能溜出去一小时，你想去哪儿？'],
-    ['What tiny thing can instantly make a bad day better?', '哪件不起眼的小事能让你一下子开心起来？'],
-    ['What snack deserves way more credit?', '你觉得哪种小吃被严重低估了？'],
-    ['If we opened a tiny shop together, what would we sell?', '咱俩要是开个小店，卖什么好玩？'],
-    ['What’s the weirdest thing you’d put on a pizza?', '你敢在披萨上放什么离谱的东西？'],
-    ['Talk me into a very lazy weekend.', '周末怎么偷懒才最舒服？'],
+    ['Hey, good to hear you. What’s on your mind?', '嗨，听到你啦。想聊点什么？'],
+    ['Hey, I’m here. No rush.', '喂，我在呢，慢慢说。'],
+    ['Hi! What’s happening on your end?', '哈喽，你那边怎么样呀？'],
+    ['Hey, tell me the good bit first.', '嘿，今天有什么好玩的事儿吗？'],
+    ['Hey, you caught me at a good time.', '嗨，来得正好，我正想找人聊聊呢。'],
+    ['There you are! What’s up?', '来啦，最近忙啥呢？'],
+    ['Hey, I’ve got a minute. Or ten.', '欸，今天有空，咱慢慢聊。'],
+    ['Hey! Where do you want to start?', '嗨，你想从哪儿说起？'],
   ],
   romantic: [
-    ['If we had one warm croissant left, how would you split it with me?', '只剩一口热乎乎的烤红薯了，你打算怎么跟我分呀？'],
-    ['What if I steal your side of the bed and all the blankets?', '我要把你的被子全卷走，你怎么办？'],
-    ['If we got caught in the rain with one tiny umbrella, what would you do?', '要是外面下雨，咱俩就一把小伞，你往哪边偏？'],
-    ['What would you slip into my coat pocket as a tiny surprise?', '要偷偷往我大衣兜里塞个小惊喜，你会塞什么？'],
-    ['What would our date look like if neither of us left the couch?', '今晚约会，谁也不许离开沙发，你怎么安排？'],
-    ['If we had the whole kitchen to ourselves, what would you dare me to cook?', '厨房归咱俩，猜猜我做什么能把你馋过来？'],
-    ['How would you get me to stay on the phone for five more minutes?', '再哄我陪你聊五分钟，你会怎么开口？'],
-    ['If you could whisper just one thing in my ear, what would it be?', '要是能凑到我耳边说一句悄悄话，你会说什么？'],
+    ['Darling, I had a perfectly innocent hello planned. Had.', '宝贝，本来想正经打个招呼的，一接通就想亲你了。'],
+    ['Sweetheart, I missed you. I’m smiling so hard you can probably hear it.', '亲爱的，我好想你。你听得出我在偷笑吗？'],
+    ['My love, I’ve got a minute. Think you can make me forget the time?', '宝贝，给你一分钟，看你能不能让我忘了时间。'],
+    ['Darling, come closer. I bet I can make you blush with just my voice.', '亲爱的，凑近点，我打赌光靠声音就能把你撩脸红。'],
+    ['Sweetheart, is it too early to ask for a kiss?', '宝贝，我才刚接通就想讨个吻，贪不贪心？'],
+    ['My love, I love you. I wanted to get that in before you said hello.', '亲爱的，我爱你。这次抢在你说喂之前啦。'],
+    ['Sweetheart, tell me you missed me. Or I’ll go first. I did.', '宝贝，你想我了没？算了我先招，我想你啦。'],
+    ['Darling, guess who just forgot what they were going to say?', '亲爱的，你猜谁一听见你就忘词啦？'],
+  ],
+  storyteller: [
+    ['The key slid under the hotel door. There was no keyhole.', '旅馆门缝底下滑进来一把钥匙，可这扇门没有锁眼。'],
+    ['You wake to three polite knocks on the outside of your spaceship.', '飞船舱壁外传来三声轻轻的敲门声。你醒了。'],
+    ['The midnight train stopped in a glowing forest. Only you could see the platform.', '午夜列车停在发光的森林里。只有你看得见站台。'],
+    ['The museum went dark ten seconds early. Someone else was in on the plan.', '博物馆提前十秒熄了灯。还有人知道我们的计划。'],
+    ['A stranger slid you a brass compass. The needle pointed straight at you.', '陌生人递来一只黄铜罗盘，指针直直地指着你。'],
+    ['You have five minutes to change one thing. The clock is already ticking.', '你有五分钟，可以改写一件往事。钟已经开始走了。'],
   ],
   unhinged: [
-    ['Two grand for a gym membership, two visits. Good investment?', '两千块的健身卡，去了两次，算赚还是亏？'],
-    ['Six alarms and still late. Can we blame the phone?', '定了六个闹钟还睡过头，能怪手机吗？'],
-    ['Spending ninety bucks to save five on shipping. Genius, right?', '为了省五块运费又凑了九十块的单，这算不算会过日子？'],
-    ['Do pigeons look like undercover cops to you too?', '你觉不觉得广场上那群鸽子特别像便衣？'],
-    ['What do you make of pairing a standing desk with a taller chair?', '给升降桌配个高脚凳，这波操作你怎么评价？'],
-    ['How do you lose a shower argument when you’re the only one there?', '在脑子里跟人对线，结果还没吵赢，什么水平？'],
+    ['Oh good, my favorite bad influence is here.', '哟，吧主来了？今天又憋了什么逆天大活？'],
+    ['Well, well. Which genius idea are we defending today?', '好家伙，这波又准备怎么给自己洗？'],
+    ['Hey, trouble. Give me the unedited version.', '来了老哥，别铺垫，直接上瓜。'],
+    ['You’re here. There goes my last productive brain cell.', '行，你一来，咱俩凑不出一个正经人了。'],
+    ['Alright, I’m listening. How bad is it?', '说吧，这次又是哪位卧龙整的活？'],
+    ['Oh, it’s you. Should I sit down for this?', '嚯，是你啊。你等我把嘴里这口水咽了。'],
   ],
   custom: [
-    ['How would you start our call?', '你想怎么跟我打招呼？'],
-    ['What’s the first thing you want to tell me?', '你最想先跟我说什么？'],
-    ['Surprise me with your opening line.', '给我来个意想不到的开场吧。'],
+    ['Hello. I’m listening.', '你好，我在听。'],
+    ['Hi. Where shall we begin?', '你好，想从哪儿开始？'],
+    ['Hello. I’m here.', '嗨，我在呢。'],
   ],
 };
 
@@ -585,12 +593,34 @@ const SCENE_LINES = {
   ],
 };
 
+// These invitations stay in character. No page has been chosen yet.
+const TOUR_OPENINGS = {
+  romantic: [
+    ['Darling, let’s make it a date. Where on Four Hertz shall we go first?', '宝贝，今天的约会换个地方。四赫兹这儿，你想牵着我先逛哪儿？'],
+    ['Sweetheart, I’m all yours. Which bit of Four Hertz caught your eye?', '亲爱的，我把这会儿偷偷留给你啦。想和我一起看四赫兹的哪一页？'],
+    ['My love, you pick the page. I’ll find an excuse to keep you on the phone.', '宝贝，页面你来挑，我负责找借口跟你多聊一会儿。'],
+    ['Darling, what should we explore? I like hearing you get curious.', '亲爱的，这里哪一页勾着你啦？你一好奇，声音就特别可爱。'],
+  ],
+  storyteller: [
+    ['A keyboard clicks in the dark. Four Hertz lights up. Which door do you choose?', '键盘嗒地响了一声，四赫兹的招牌亮了。你想推开哪扇门？'],
+    ['A map of Four Hertz unfolds on your desk. Where does your finger land?', '纸页沙沙响，四赫兹的地图在你面前铺开。你把手指落在哪儿？'],
+    ['The lift chimes. Each button names a page of Four Hertz. Which one do you press?', '叮，电梯到了。每个按钮都写着一页四赫兹的名字。你按哪个？'],
+    ['Your ticket says Four Hertz, destination blank. What do you write in the gap?', '车票上印着四赫兹，目的地却空着。你想填上哪一站？'],
+  ],
+  unhinged: [
+    ['The entire internet and you brought me to a speech API. Where to, genius?', '好家伙，别人约会逛街，咱俩搁这儿逛接口。吧主，先看哪页？'],
+    ['Four Hertz, two idiots, one mouse. You’re in charge. Which page?', '四赫兹，俩卧龙，一只鼠标。今天听你的，先冲哪页？'],
+    ['Look at us, reading docs for fun. Where’s the good stuff?', '绷不住了，咱俩居然主动来看文档。说吧，哪页藏着大活？'],
+    ['You’re driving this tour. Should I be worried? Pick a page.', '老哥，四赫兹的导游证刚批给你了。先带大伙儿去哪层楼吃瓜？'],
+  ],
+};
+
 const SCENE_LEADS = {
   romantic: [
-    ['Come a little closer, love.', '靠近点，悄悄跟我说。'],
-    ['I like having you to myself.', '这会儿你可归我啦。'],
-    ['There you are, sweetheart.', '可算等到你啦。'],
-    ['Just you and me for a minute.', '咱俩偷偷玩一会儿。'],
+    ['Darling, come a little closer.', '宝贝，靠近点，悄悄跟我说。'],
+    ['My love, I like having you to myself.', '亲爱的，这会儿你可归我啦。'],
+    ['Sweetheart, there you are.', '宝贝，可算等到你啦。'],
+    ['Darling, just you and me for a minute.', '亲爱的，咱俩偷偷玩一会儿。'],
   ],
   storyteller: [
     ['Let’s set the scene.', '咱们的故事开场了。'],
@@ -604,7 +634,86 @@ const SCENE_LEADS = {
   ],
 };
 
-export function buildPreviewOpening(id, {lang = 'en', scene = '', history = {}, now = new Date(), switched = false} = {}) {
+// These are directions for one model-generated turn, never lines to read out.
+const OPENING_ANGLES = {
+  'open': [
+    ['Greet your friend with a playful question about their day so far.', '像老友一样来一句俏皮的问候，聊聊今天过得怎么样。'],
+    ['Pick up with one tiny surprise from your day, then let your friend react.', '像老友一样，用今天遇到的一件小趣事打招呼。'],
+    ['Greet an old friend. Tell me what you were just about to text me.', '像老友接电话，告诉我你正好想发给我的一句话。'],
+    ['Greet your friend with a silly choice between two ways to unwind.', '用两种好玩的放松方式跟老朋友打招呼，让我选一个。'],
+  ],
+  'romantic': [
+    ['Start with darling or sweetheart. Flirt about how much you missed my voice in one line.', '开口就叫我亲爱的或宝贝。用一句情话悄悄告诉我你有多想听到我的声音。'],
+    ['Start with darling or sweetheart. Give me a playful one-sentence confession of love.', '先叫我宝贝或亲爱的，再撒个娇说有多爱我，一句话。'],
+    ['Open with darling or sweetheart. Tease me about calling at exactly the right moment.', '先喊亲爱的，甜甜地逗我一句，怎么偏偏这个时候给你打电话。'],
+    ['Lead with darling or sweetheart. Let a tiny everyday detail give away how much you love me.', '一开口就喊宝贝，用一件生活小事告诉我你有多爱我，一句话。'],
+  ],
+  'storyteller': [
+    ['A hotel key just slid under the door. The guest hears a voice in the corridor.', '一张房卡从门缝下滑进来，走廊里有人在喊我的名字。'],
+    ['The radio picks up a voice from tomorrow.', '收音机里传来了明天的天气，最后一句是警告。'],
+    ['An umbrella is dripping seawater into the lift. No one got in.', '电梯里有把伞在滴着海水，可一整天没人进来过。'],
+    ['A sealed letter from a stranger is in your own handwriting.', '一封陌生人的信上，是你自己的笔迹。'],
+  ],
+  'unhinged': [
+    ['Greet a friend with a ridiculous roast about calling you at this hour. One line.', '像贴吧损友一样，拿我这个点给你打电话开涮，一句话。'],
+    ['Greet your best friend with the most absurd accusation you can invent. One line.', '损友来电，像贴吧老哥一样给我安个离谱的罪名，一句话。'],
+    ['Pick up like my last remaining brain cell. One very sarcastic line.', '用我最后一个脑细胞的口吻损我一句，贴吧味要足。'],
+    ['Greet me with one outrageous fake headline about my life.', '像贴吧老哥，用一句离谱的突发新闻损我一下。'],
+  ],
+  'custom': [
+    ['Greet me in character in one sentence.', '用你的角色和口吻跟我打个招呼，一句话。'],
+  ],
+  'about': [
+    ['AmphionLive welcome. Offer a choice between model weights and training data.', '这里是 AmphionLive，可以先了解模型，也可以先聊训练数据。'],
+  ],
+  'fourhz': [
+    ['Welcome me to the Four Hertz tour and let me choose between transcription and pricing.', '欢迎我来逛四赫兹，让我选先看转写体验还是价格。'],
+    ['Welcome me to Four Hertz. Ask which part of the site I want to see first.', '用一句话欢迎我来逛四赫兹，让我选哪里开始。'],
+  ],
+  'voice-cloning': [
+    ['Voice Cloning is open. The caller can pick a preset voice by name or number.', '欢迎来到声音克隆。问对方想试哪个音色，报名字或序号就行。'],
+    ['Voice Cloning. The guest can choose a voice by name or number.', '声音克隆体验，先问来电者想听几号声音，或者直接说个音色名。'],
+  ],
+  'robot-yard': [
+    ['Greet me in Robot Yard. Ask which way to move the blue robot first.', '欢迎我来机器人仓库，问我蓝色机器人第一步往哪里走。'],
+  ],
+  'blank': [
+    ['A blank web project is ready. What would the caller like to build?', '空白项目准备好了，咱俩可以一起做个新网页。'],
+  ],
+  'order': [
+    ['Answer the restaurant phone. Greet the caller.', '你是接电话的店员，热情招呼客人点餐。'],
+  ],
+};
+
+function liveOpening(id, {lang, scene, history = {}}) {
+  const key = Object.hasOwn(OPENING_ANGLES, scene) ? scene : Object.hasOwn(OPENING_ANGLES, id) ? id : 'open';
+  const pool = OPENING_ANGLES[key];
+  const slot = ['angle', lang, key].join(':');
+  const recent = Array.isArray(history[slot]) ? history[slot].filter(Number.isInteger) : [];
+  const pick = pickFresh(pool, recent, Math.max(1, pool.length - 1));
+  let prefix = lang === 'zh' ? '中文开场，一句短话。' : 'One short line in English. ';
+  if (key === 'about' || key === 'blank' || key === 'storyteller')
+    prefix = lang === 'zh' ? '中文问候。' : 'Brief English greeting. ';
+  if (key === 'voice-cloning') prefix = lang === 'zh' ? '中文对白。' : 'Brief English greeting. ';
+  const cue = prefix + pick.value[lang === 'zh' ? 1 : 0];
+  return {live: cue, nextHistory: {...history, [slot]: pick.nextRecent}};
+}
+
+// A connection event is distinct from anything the caller says. Older workers
+// can only speak a literal tool result, which also enters assistant history.
+export function openingMessage(opener, info) {
+  if (opener.live && info.live_opening === 1) {
+    return {type: 'input.text', role: 'tool', text: 'result connected\n' + opener.live};
+  }
+  if (opener.spoken) return {type: 'input.text', role: 'tool', text: 'result connected', spoken: opener.spoken};
+}
+
+export function storyGuidance(id, lang) {
+  if (id !== 'open' && id !== 'romantic' && id !== 'storyteller') return '';
+  return lang === 'zh' ? '我让你讲故事时，第一句就讲故事正文，自己从开头一直讲到结局，三百字左右。' : 'On a story request, tell the whole story yourself, around 200 words. Begin with the first line of the story and continue all the way through the ending.';
+}
+
+export function buildPreviewOpening(id, {lang = 'en', scene = '', history = {}} = {}) {
   const entry = toneById(id);
   const zh = lang === 'zh';
   const nextHistory = {...history};
@@ -616,29 +725,20 @@ export function buildPreviewOpening(id, {lang = 'en', scene = '', history = {}, 
     return pick.value[zh ? 1 : 0];
   }
 
-  const holiday = !switched && now.getMonth() === 11 && now.getDate() >= 24 && now.getDate() <= 26;
   const parts = [];
-  const hello = zh ? '圣诞快乐！' : 'Merry Christmas!';
   const lines = Object.hasOwn(SCENE_LINES, scene) && SCENE_LINES[scene];
-  const day = now.getFullYear() * 100 + now.getDate();
-  const celebrate = holiday && history['call:' + lang + ':holiday'] !== day;
-  if (celebrate) nextHistory['call:' + lang + ':holiday'] = day;
-  if (lines && entry.id !== 'custom') {
+  const tour = scene === 'fourhz' && TOUR_OPENINGS[entry.id];
+  if (tour) {
+    parts.push(choose('tour:' + entry.id, tour));
+  } else if (lines) {
     const lead = SCENE_LEADS[entry.id];
-    if (celebrate) parts.push(hello);
     if (lead) parts.push(choose('lead:' + entry.id, lead));
     parts.push(choose(scene, lines));
-    return {spoken: parts.join(zh ? '' : ' '), nextHistory};
-  }
-  if (celebrate) parts.push(hello);
-  if (entry.id === 'storyteller') {
-    const setting = choose('story', entry.openers.map((en, i) => [en, entry.openersZh[i]]));
-    parts.push(zh ? `先讲两句就停，${setting}。` : `Give me just the opening two lines of a story about ${setting}.`);
   } else {
-    const options = STARTERS[entry.id] || STARTERS.open;
-    parts.push(choose('topic:' + entry.id, options));
+    parts.push(choose('greeting:' + entry.id, GREETINGS[entry.id] || GREETINGS.open));
   }
-  return {cue: parts.join(zh ? '' : ' '), nextHistory};
+  const {live, nextHistory: updated} = liveOpening(entry.id, {lang, scene, history: nextHistory});
+  return {spoken: scene === 'order' ? '' : parts.join(zh ? '' : ' '), live, nextHistory: updated};
 }
 
 export function timeOfDayLabel(date = new Date(), lang = 'en') {

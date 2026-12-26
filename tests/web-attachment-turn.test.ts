@@ -6,11 +6,10 @@ import {expect, it, vi} from 'vitest';
 const app = readFileSync(new URL('../harness/hosts/web/app.js', import.meta.url), 'utf8');
 const submitStart = app.indexOf("  $('textForm').addEventListener('submit'");
 const submit = app.slice(submitStart, app.indexOf('\n  });', submitStart) + '\n  });'.length);
-const sendUserText = app.slice(app.indexOf('const LONG_TEXT_FOR_MODEL'), app.indexOf('function resetTalking()'));
 const openingAudio = app.slice(app.indexOf('function sendCallAudio('), app.indexOf('function wireAudio('));
 function page(computer = false) {
   const userTexts: Array<{text: string; note: boolean}> = [];
-  const sendText = vi.fn((text: string, options?: {respond?: boolean; modelText?: string}) => {
+  const sendText = vi.fn((text: string, options?: {respond?: boolean}) => {
     userTexts.push({text, note: options?.respond === false});
     return true;
   });
@@ -27,7 +26,7 @@ function page(computer = false) {
       labels.push(label);
       return {head: {firstChild: label}, el: {classList: {add: vi.fn()}}};
     }};
-  runInNewContext(openingAudio + sendUserText + '\n' + submit, state);
+  runInNewContext(openingAudio + '\n' + submit, state);
   return {call, labels, sendText, openAudioPath, input, paste: (text: string) => {
     input.value = text;
     form.dispatchEvent(new Event('submit'));
@@ -59,36 +58,13 @@ it('keeps submitted text in the input when the session cannot send it', () => {
   expect(p.labels).toEqual([]);
 });
 
-it('shortens a long paste for the model when the agent runs on this computer, and keeps it whole for the agent', () => {
-  const spec = `Hook this Firefly Grove game up to voice control. Keep everything else.\n${'1. Add tools.json. '.repeat(40).trim()}`;
-  const local = page({kind: 'local'} as any);
-  local.call.session.userTexts.push({text: 'hi', note: false});
-  local.paste(spec);
-  const [[text, options]] = local.sendText.mock.calls as any;
-  expect(text).toBe(spec);
-  expect(options.modelText).toMatch(/^Hook this Firefly Grove game up to voice control\. Keep everything else\./);
-  expect(options.modelText).toContain('…\n');
-  expect(options.modelText).toContain('tools.json.\nLong paste #2');
-  expect(options.modelText).toContain('refer to it as [paste #2]');
-  expect(options.modelText.length).toBeLessThan(400);
-  for (const computer of [false, {kind: 'server'}]) {
-    const other = page(computer as any);
-    other.paste(spec);
-    expect(other.sendText.mock.calls).toEqual([[spec]]);
+it('passes a complete multi-paragraph paste to the model and keeps the original available for handoff', () => {
+  const text = ['Practice English with me.', 'A line in the lesson. '.repeat(190), '🍊'.repeat(641), 'End with one question.'].join('\n\n');
+  for (const computer of [false, {kind: 'local'}, {kind: 'server'}]) {
+    const p = page(computer as any);
+    p.call.session.userTexts.push({text: 'hi', note: false});
+    p.paste(text);
+    expect(p.sendText.mock.calls).toEqual([[text]]);
+    expect(p.call.session.userTexts.at(-1)).toEqual({text, note: false});
   }
-  const short = page({kind: 'local'} as any);
-  short.paste('make it blue');
-  expect(short.sendText.mock.calls).toEqual([['make it blue']]);
-});
-
-it('shortens only after 640 complete Unicode characters and confines the hint to the shortened input', () => {
-  const local = page({kind: 'local'} as any);
-  const boundary = '🍊'.repeat(640);
-  local.paste(boundary);
-  local.paste(boundary + '好');
-  const one = local.sendText.mock.calls as any;
-  expect(one[0]).toEqual([boundary]);
-  expect(one[1][1].modelText).toContain('[paste #2]');
-  expect(local.call.session.userTexts.map(entry => entry.text)).toEqual([boundary, boundary + '好']);
-  expect(one[1][1].modelText).not.toContain('\uFFFD');
 });

@@ -49,6 +49,7 @@
 button.wordmark:hover { background: var(--raised); }
 .wordmark-amphion { font-family: 'Google Sans', 'Product Sans', var(--sans); font-weight: 500; }
 .wordmark-live { font-family: 'Barlow', var(--sans); font-weight: 300; letter-spacing: .01em; }
+.wordmark-version { margin-left: .2em; }
 /* Phones: a smaller wordmark keeps the status chips in the header. */
 @media (max-width: 480px) { .app-header .wordmark { font-size: 17px; } }
 .wordmark-hero { margin: 0; padding: 0; font-size: clamp(40px, 6vw, 60px); }
@@ -281,12 +282,50 @@ button.suggestion-status:hover { border-color: var(--danger); background: #FDECE
 .tone-pill:hover { color: var(--text); background: var(--raised); }
 .tone-pill[aria-pressed="true"] { background: var(--accent); color: white; }
 .tone-pill:disabled { cursor: default; }
-@media (max-width: 655px) {
-  .tone-pills { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; border-radius: 22px; width: 100%; max-width: 400px; }
-  .tone-pill { padding: 10px 2px; grid-column: span 2; font-size: clamp(12px, 3.5vw, 14px); }
+.chat-hero { container: persona / inline-size; }
+.persona-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center; width: 100%; }
+.persona-label { justify-self: end; width: 88px; margin-right: 14px; display: grid; place-items: center;
+  color: var(--persona-ink); position: relative; transition: color .25s; }
+.persona-label svg { width: 100%; overflow: visible; }
+.persona-label .signature-zh { width: 74%; }
+:lang(zh) > .signature-en, .persona-label:not(:lang(zh)) > .signature-zh { display: none; }
+#personaLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pen-swash { opacity: .54; }
+:root { --persona-ink: #245ce5; --persona-mark: '✦'; }
+:root[data-persona="romantic"] { --persona-ink: #c53668; --persona-mark: '♥'; }
+:root[data-persona="storyteller"] { --persona-ink: #7350c4; --persona-mark: '✧'; }
+:root[data-persona="custom"] { --persona-ink: #097975; --persona-mark: '✎'; }
+:root[data-persona="unhinged"] { --persona-ink: #c14a14; --persona-mark: 'ϟ'; }
+.persona-row .tone-pill[aria-pressed="true"] { background: var(--persona-ink); transition: background .25s; }
+.live-tone-wrap .live-tone-select { color: var(--persona-ink); border-color: color-mix(in srgb, var(--persona-ink) 30%, transparent);
+  background-color: color-mix(in srgb, var(--persona-ink) 6%, var(--surface)); }
+.persona-spark { position: absolute; top: 15%; right: 7%; pointer-events: none; line-height: 1; font-size: 18px;
+  font-weight: bold; color: var(--persona-ink); }
+.persona-spark::after { content: var(--persona-mark); }
+@container persona (max-width: 797px) {
+  .persona-label { width: 69px; margin-right: 8px; }
+  .persona-row .tone-pill { padding-inline: 8px; }
+}
+.persona-row .tone-pills { justify-self: center; min-width: 0; }
+@container persona (max-width: 690px) {
+  .persona-row { grid-template-columns: 1fr min(400px, calc(100% - 154px)) 1fr; }
+  .persona-label { width: 66px; }
+  .tone-pills { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; border-radius: 22px; width: 100%; }
+  .tone-pill { padding: 8px 2px; grid-column: span 2; font-size: 14px; white-space: normal; text-wrap: balance; }
   .tone-pill:nth-last-child(-n+2) { grid-column: span 3; }
 }
-.live-tone-wrap { display: inline-flex; align-items: center; gap: 6px; }
+@container persona (max-width: 430px) {
+  .persona-row { grid-template-columns: 1fr calc(100% - 106px) 1fr; }
+  .persona-label { width: 49px; margin-right: 4px; }
+  .persona-row .tone-pill { padding-inline: 0; }
+  .tone-pills { gap: 2px; padding: 3px; }
+  .tone-pill { font-size: 12px; line-height: 16px; padding: 6px 0; }
+  .tone-pill:first-child { grid-column: span 3; }
+  .tone-pill:nth-child(2) { grid-column: span 3; }
+  .tone-pill:nth-last-child(-n+3) { grid-column: span 2; }
+}
+.live-tone-wrap { position: relative; display: inline-flex; align-items: center; gap: 6px; }
 .live-tone-select { height: 32px; padding: 0 10px; border: 1px solid #C5D8FA; border-radius: 999px;
   background: #F4F8FF; color: var(--text); font-size: 13px; font-weight: 550; cursor: pointer; max-width: 210px; }
 .live-tone-select:hover { border-color: var(--accent); }

@@ -544,13 +544,13 @@ export class DuplexSession {
   }
 
   /**
-   * Typed text; `respond: false` for a note the model should only read (no reply asked for). `modelText`: what the
-   * model reads instead (a long paste shortened); the local agent still gets `text`.
+   * Keep the full user message available to both the voice model and any subsequent handoff.
+   * Set respond to false for a note that does not request a reply.
    */
-  sendText(text, {respond = true, modelText} = {}) {
+  sendText(text, {respond = true} = {}) {
     const trimmed = String(text ?? '').trim();
     if (!trimmed || !this.ready) return false;
-    const sent = this.sendJson({type: 'input.text', role: 'user', text: modelText ?? trimmed, ...(respond ? {respond: true} : {})});
+    const sent = this.sendJson({type: 'input.text', role: 'user', text: trimmed, ...(respond ? {respond: true} : {})});
     // The server numbers user texts as they arrive ([paste #n]); a local agent gets them from here (paste-refs.js).
     if (sent) this.userTexts.push({text: trimmed, note: !respond});
     return sent;
