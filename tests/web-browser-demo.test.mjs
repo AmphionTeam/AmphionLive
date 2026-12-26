@@ -21,11 +21,15 @@ it.each(['', '/demo-preview/preview-ticket'])('scrolls inside the frame and repo
   const parent = {postMessage: vi.fn()};
   const handlers = {};
   const root = {clientHeight: 100, scrollHeight: 500, scrollTop: 0,
-    scrollBy({top, behavior}) { expect(behavior).toBe('instant'); this.scrollTop = Math.max(0, Math.min(400, this.scrollTop + top)); }};
+    scrollBy({top, behavior}) {
+      expect(behavior).toBe('smooth');
+      this.scrollTop = Math.max(0, Math.min(400, this.scrollTop + top));
+      document.dispatchEvent(new Event('scrollend'));
+    }};
+  const document = Object.assign(new EventTarget(), {scrollingElement: root, head: {}});
   const location = {pathname: prefix + '/billing/'};
   runInNewContext(config, {
-    window: {parent, matchMedia: () => ({matches: true})}, parent, location, clearTimeout,
-    document: Object.assign(new EventTarget(), {scrollingElement: root, head: {}}),
+    window: {parent}, parent, location, document, setTimeout, clearTimeout,
     MutationObserver: class { observe() {} },
     addEventListener: (name, fn) => { handlers[name] = fn; },
   });
@@ -61,7 +65,7 @@ it.each(['document', 'pane'])('waits for smooth scrolling in the %s before ackno
       scrollingElement: target === 'document' ? pane : {clientHeight: 100, scrollHeight: 100}});
     const source = target === 'document' ? document : pane;
     runInNewContext(config, {
-      window: {parent, matchMedia: () => ({matches: false})}, parent, document, innerHeight: 100, innerWidth: 100,
+      window: {parent}, parent, document, innerHeight: 100, innerWidth: 100,
       getComputedStyle: () => ({overflowY: 'auto'}), setTimeout, clearTimeout,
       MutationObserver: class { observe() {} }, addEventListener: (name, fn) => { handlers[name] = fn; },
     });

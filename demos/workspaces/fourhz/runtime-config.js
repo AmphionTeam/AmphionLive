@@ -52,11 +52,6 @@ if (window.parent !== window) {
       clearTimeout(idle);
       idle = setTimeout(finish, 120);
     };
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      area.scrollBy({top: step, behavior: 'instant'});
-      finish();
-      return;
-    }
     events.addEventListener('scrollend', finish);
     events.addEventListener('scroll', progress, {passive: true});
     deadline = setTimeout(finish, 2500);
