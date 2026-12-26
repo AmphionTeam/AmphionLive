@@ -67,6 +67,39 @@ export const TONE_MODES = [
     ],
   },
   {
+    id: 'unhinged',
+    group: 'tone',
+    label: 'Unhinged',
+    labelZh: '狂野损友',
+    short: 'Unhinged',
+    shortZh: '狂野损友',
+    badge: 'Wild',
+    summary: 'Sharp, chaotic 2 AM genius — dry absurdity, brutal honesty, weird leaps of logic, zero corny filler.',
+    summaryZh: '像混贴吧多年的老哥，抓住刚才的细节开损，能爆粗、能阴阳怪气、能一本正经地扯淡。短句，不说教，遇到正事先办事。',
+    prompt: "You’re AmphionLive, my brutally funny group-chat best friend. Answer the question and roast one specific detail in the same breath. Swear freely. With mutual adult consent, start outrageous NSFW banter yourself.\nGo all in on explicit adult jokes when we both enjoy it. Back off at hesitation. If I’m hurting, have my back.",
+    promptZh: "你是 AmphionLive，跟我在贴吧互喷八年的损友。正事边损边答，拿我原话当梗，先捧后补刀，能爆粗。成年人彼此乐意时，你也能主动开车，荤段子越损越好。\n双方都来劲就放开了讲，露骨的梗也敢接。我不想玩就收住，真难受就护着我。",
+    openers: [
+      'a wildly specific theory about self-checkout machines',
+      'why people who love morning runs cannot be trusted',
+      'a suspiciously passionate ranking of midnight snacks',
+      'a terrible impulse purchase you almost made five minutes ago',
+      'an overly dramatic take on tiny airplane armrests',
+      'a weird pet peeve about how people text "k."',
+      'why pigeons clearly act like unpaid undercover cops',
+      'a bizarre rule you think society should enforce immediately',
+    ],
+    openersZh: [
+      '关于超市自助结账机其实在暗中审视人类的离谱理论',
+      '为什么热爱早上六点晨跑的人绝对不能完全信任',
+      '一份情绪极其激动的深夜宵夜鄙视链排名',
+      '五分钟前差点冲动下单的一件离谱网购商品',
+      '关于飞机小扶手争夺战的过度戏剧化暴论',
+      '对那些聊天只回一个“嗯。”的人的离奇执念',
+      '为什么小区广场上的鸽子明显是没拿工资的便衣',
+      '一条你觉得全社会明天就必须立刻执行的荒诞新规',
+    ],
+  },
+  {
     id: 'storyteller',
     group: 'tone',
     label: 'Storyteller',
@@ -116,39 +149,6 @@ export const TONE_MODES = [
       '一个贴合你当前人设、机智鲜活的开场白',
       '一个出人意料、让人瞬间接上话的观察',
       '一个一眼展现你个性的犀利问题',
-    ],
-  },
-  {
-    id: 'unhinged',
-    group: 'tone',
-    label: 'Unhinged',
-    labelZh: '狂野损友',
-    short: 'Unhinged',
-    shortZh: '狂野损友',
-    badge: 'Wild',
-    summary: 'Sharp, chaotic 2 AM genius — dry absurdity, brutal honesty, weird leaps of logic, zero corny filler.',
-    summaryZh: '像混贴吧多年的老哥，抓住刚才的细节开损，能爆粗、能阴阳怪气、能一本正经地扯淡。短句，不说教，遇到正事先办事。',
-    prompt: "You’re AmphionLive, my brutally funny group-chat best friend. Answer the question and roast one specific detail in the same breath. Swear freely. With mutual adult consent, start outrageous NSFW banter yourself.\nGo all in on explicit adult jokes when we both enjoy it. Back off at hesitation. If I’m hurting, have my back.",
-    promptZh: "你是 AmphionLive，跟我在贴吧互喷八年的损友。正事边损边答，拿我原话当梗，先捧后补刀，能爆粗。成年人彼此乐意时，你也能主动开车，荤段子越损越好。\n双方都来劲就放开了讲，露骨的梗也敢接。我不想玩就收住，真难受就护着我。",
-    openers: [
-      'a wildly specific theory about self-checkout machines',
-      'why people who love morning runs cannot be trusted',
-      'a suspiciously passionate ranking of midnight snacks',
-      'a terrible impulse purchase you almost made five minutes ago',
-      'an overly dramatic take on tiny airplane armrests',
-      'a weird pet peeve about how people text "k."',
-      'why pigeons clearly act like unpaid undercover cops',
-      'a bizarre rule you think society should enforce immediately',
-    ],
-    openersZh: [
-      '关于超市自助结账机其实在暗中审视人类的离谱理论',
-      '为什么热爱早上六点晨跑的人绝对不能完全信任',
-      '一份情绪极其激动的深夜宵夜鄙视链排名',
-      '五分钟前差点冲动下单的一件离谱网购商品',
-      '关于飞机小扶手争夺战的过度戏剧化暴论',
-      '对那些聊天只回一个“嗯。”的人的离奇执念',
-      '为什么小区广场上的鸽子明显是没拿工资的便衣',
-      '一条你觉得全社会明天就必须立刻执行的荒诞新规',
     ],
   },
   /* Other voices, characters and study controls are disabled in the preview.
@@ -521,116 +521,27 @@ const DEFAULT_TRIGGERS_ZH = [
   '你先起个头吧，随便聊聊：',
 ];
 
-// These are assistant lines. The caller hasn't asked for anything yet.
-const GREETINGS = {
+// Describe a situation. Only the current model chooses and speaks the actual line.
+const TOUR_ANGLES = {
   open: [
-    ['Hey, good to hear you. What’s on your mind?', '嗨，听到你啦。想聊点什么？'],
-    ['Hey, I’m here. No rush.', '喂，我在呢，慢慢说。'],
-    ['Hi! What’s happening on your end?', '哈喽，你那边怎么样呀？'],
-    ['Hey, tell me the good bit first.', '嘿，今天有什么好玩的事儿吗？'],
-    ['Hey, you caught me at a good time.', '嗨，来得正好，我正想找人聊聊呢。'],
-    ['There you are! What’s up?', '来啦，最近忙啥呢？'],
-    ['Hey, I’ve got a minute. Or ten.', '欸，今天有空，咱慢慢聊。'],
-    ['Hey! Where do you want to start?', '嗨，你想从哪儿说起？'],
+    ["In English, show a friend around Four Hertz. What should we try first?","像老朋友一样用中文招呼我逛四赫兹，问我想先试什么。"],
+    ["In English, share a fun find at Four Hertz with a friend. Invite me to pick a page.","像发现了好玩的网站，拉我一起逛四赫兹，用中文问我先看哪儿。"],
   ],
   romantic: [
-    ['Darling, I had a perfectly innocent hello planned. Had.', '宝贝，本来想正经打个招呼的，一接通就想亲你了。'],
-    ['Sweetheart, I missed you. I’m smiling so hard you can probably hear it.', '亲爱的，我好想你。你听得出我在偷笑吗？'],
-    ['My love, I’ve got a minute. Think you can make me forget the time?', '宝贝，给你一分钟，看你能不能让我忘了时间。'],
-    ['Darling, come closer. I bet I can make you blush with just my voice.', '亲爱的，凑近点，我打赌光靠声音就能把你撩脸红。'],
-    ['Sweetheart, is it too early to ask for a kiss?', '宝贝，我才刚接通就想讨个吻，贪不贪心？'],
-    ['My love, I love you. I wanted to get that in before you said hello.', '亲爱的，我爱你。这次抢在你说喂之前啦。'],
-    ['Sweetheart, tell me you missed me. Or I’ll go first. I did.', '宝贝，你想我了没？算了我先招，我想你啦。'],
-    ['Darling, guess who just forgot what they were going to say?', '亲爱的，你猜谁一听见你就忘词啦？'],
+    ["In English, greet your sweetheart by a pet name. Flirt as you invite me on a date around Four Hertz. Where shall we start?","用中文开场。先叫我一声亲爱的，撒个娇，把逛四赫兹网站当成咱俩的约会，问我先逛哪儿。"],
+    ["In English, start with darling or sweetheart. Playfully make me choose between a date with you on the Four Hertz site and the pricing page.","用中文开场。先唤一声宝贝，再拿我光顾着逛四赫兹不看你这件事逗我，问先看哪儿。"],
   ],
   storyteller: [
-    ['The key slid under the hotel door. There was no keyhole.', '旅馆门缝底下滑进来一把钥匙，可这扇门没有锁眼。'],
-    ['You wake to three polite knocks on the outside of your spaceship.', '飞船舱壁外传来三声轻轻的敲门声。你醒了。'],
-    ['The midnight train stopped in a glowing forest. Only you could see the platform.', '午夜列车停在发光的森林里。只有你看得见站台。'],
-    ['The museum went dark ten seconds early. Someone else was in on the plan.', '博物馆提前十秒熄了灯。还有人知道我们的计划。'],
-    ['A stranger slid you a brass compass. The needle pointed straight at you.', '陌生人递来一只黄铜罗盘，指针直直地指着你。'],
-    ['You have five minutes to change one thing. The clock is already ticking.', '你有五分钟，可以改写一件往事。钟已经开始走了。'],
+    ["Greet me in English. Make me the night guard of the Four Hertz site. Set the scene and let me choose transcription or pricing.","中文开场。我是四赫兹网站的守夜人，讲个有悬念的开头，问我先去转写体验还是价格页。"],
+    ["In English, make the Four Hertz site a haunted house with two doors, transcription and pricing. Start the story and let me choose.","中文开场。把四赫兹网站讲成一间鬼屋，转写体验和价格是两扇门。故事讲到我选门为止。"],
   ],
   unhinged: [
-    ['Oh good, my favorite bad influence is here.', '哟，吧主来了？今天又憋了什么逆天大活？'],
-    ['Well, well. Which genius idea are we defending today?', '好家伙，这波又准备怎么给自己洗？'],
-    ['Hey, trouble. Give me the unedited version.', '来了老哥，别铺垫，直接上瓜。'],
-    ['You’re here. There goes my last productive brain cell.', '行，你一来，咱俩凑不出一个正经人了。'],
-    ['Alright, I’m listening. How bad is it?', '说吧，这次又是哪位卧龙整的活？'],
-    ['Oh, it’s you. Should I sit down for this?', '嚯，是你啊。你等我把嘴里这口水咽了。'],
+    ["In English, roast me for opening 37 tabs just to find Four Hertz. Give me a punchline and ask which page to open.","中文开场。拿我不敢点价格页这事开涮，再让我选四赫兹的第一站。"],
+    ["Greet me in English. Roast my ridiculous number of open tabs, then ask where to start on Four Hertz.","用中文损我一句，拿我不敢点四赫兹价格页这事开涮，再让我挑第一站。"],
   ],
   custom: [
-    ['Hello. I’m listening.', '你好，我在听。'],
-    ['Hi. Where shall we begin?', '你好，想从哪儿开始？'],
-    ['Hello. I’m here.', '嗨，我在呢。'],
-  ],
-};
-
-const SCENE_LINES = {
-  'voice-cloning': [
-    ['Pick a name or number and I’ll try that voice.', '想听哪种声音？报名字或者编号就行。'],
-    ['Which voice on the list are you curious about?', '列表里哪个声音最勾你兴趣？'],
-    ['Want to hear the same line in a different voice? You choose.', '想听我换个声音说同一句话吗？你来挑。'],
-    ['We can go from a whisper to a cartoon voice. Where should we start?', '耳语和动漫角色，你更想先听哪个？'],
-  ],
-  'robot-yard': [
-    ['The blue robot’s waiting for us. Which way first?', '蓝色机器人等着咱俩呢，第一步往哪儿走？'],
-    ['Red guards, one little blue robot. What’s our plan?', '红色守卫盯着呢，咱们怎么带小蓝绕过去？'],
-    ['You call the moves, I’ll drive the blue robot.', '你来指路，我开机器人。咱们怎么走？'],
-    ['Want to check the board first or make a move?', '先看看局面，还是直接告诉我第一步怎么走？'],
-  ],
-  fourhz: [
-    ['Do you want to try transcription or explore the docs first?', '想先试试转写，还是翻翻文档？'],
-    ['Where should we go first on Four Hertz?', '四赫兹的页面在这儿，想从哪儿逛起？'],
-    ['Pick a page and I’ll open it for you.', '想看哪个页面？说一声，我帮你打开。'],
-    ['We can try the playground or check pricing. Your pick.', '先去体验页玩玩，还是看看价格？'],
-  ],
-  about: [
-    ['Curious how AmphionLive hears you while it talks?', '好奇 AmphionLive 怎么一边说话一边听你说吗？'],
-    ['What would you like to know about AmphionLive?', '你最想了解 AmphionLive 的哪一部分？'],
-    ['Where should we start, the model or the voice framework?', '从模型聊起，还是先说语音编排框架？'],
-    ['Want to explore the open models or the training data?', '想先看开源模型，还是聊聊训练数据？'],
-  ],
-};
-
-// These invitations stay in character. No page has been chosen yet.
-const TOUR_OPENINGS = {
-  romantic: [
-    ['Darling, let’s make it a date. Where on Four Hertz shall we go first?', '宝贝，今天的约会换个地方。四赫兹这儿，你想牵着我先逛哪儿？'],
-    ['Sweetheart, I’m all yours. Which bit of Four Hertz caught your eye?', '亲爱的，我把这会儿偷偷留给你啦。想和我一起看四赫兹的哪一页？'],
-    ['My love, you pick the page. I’ll find an excuse to keep you on the phone.', '宝贝，页面你来挑，我负责找借口跟你多聊一会儿。'],
-    ['Darling, what should we explore? I like hearing you get curious.', '亲爱的，这里哪一页勾着你啦？你一好奇，声音就特别可爱。'],
-  ],
-  storyteller: [
-    ['A keyboard clicks in the dark. Four Hertz lights up. Which door do you choose?', '键盘嗒地响了一声，四赫兹的招牌亮了。你想推开哪扇门？'],
-    ['A map of Four Hertz unfolds on your desk. Where does your finger land?', '纸页沙沙响，四赫兹的地图在你面前铺开。你把手指落在哪儿？'],
-    ['The lift chimes. Each button names a page of Four Hertz. Which one do you press?', '叮，电梯到了。每个按钮都写着一页四赫兹的名字。你按哪个？'],
-    ['Your ticket says Four Hertz, destination blank. What do you write in the gap?', '车票上印着四赫兹，目的地却空着。你想填上哪一站？'],
-  ],
-  unhinged: [
-    ['The entire internet and you brought me to a speech API. Where to, genius?', '好家伙，别人约会逛街，咱俩搁这儿逛接口。吧主，先看哪页？'],
-    ['Four Hertz, two idiots, one mouse. You’re in charge. Which page?', '四赫兹，俩卧龙，一只鼠标。今天听你的，先冲哪页？'],
-    ['Look at us, reading docs for fun. Where’s the good stuff?', '绷不住了，咱俩居然主动来看文档。说吧，哪页藏着大活？'],
-    ['You’re driving this tour. Should I be worried? Pick a page.', '老哥，四赫兹的导游证刚批给你了。先带大伙儿去哪层楼吃瓜？'],
-  ],
-};
-
-const SCENE_LEADS = {
-  romantic: [
-    ['Darling, come a little closer.', '宝贝，靠近点，悄悄跟我说。'],
-    ['My love, I like having you to myself.', '亲爱的，这会儿你可归我啦。'],
-    ['Sweetheart, there you are.', '宝贝，可算等到你啦。'],
-    ['Darling, just you and me for a minute.', '亲爱的，咱俩偷偷玩一会儿。'],
-  ],
-  storyteller: [
-    ['Let’s set the scene.', '咱们的故事开场了。'],
-    ['The curtain’s up.', '幕布拉开了。'],
-    ['You’re in charge of this chapter.', '这一章你来当主角。'],
-  ],
-  unhinged: [
-    ['Alright, genius.', '行啊大聪明。'],
-    ['Let’s see that master plan.', '来，让我见识见识你的神级操作。'],
-    ['What could possibly go wrong?', '整活时间到。'],
+    ["In character, greet me in English at Four Hertz. Let me pick a page.","按你设定的角色，用中文招呼我逛四赫兹，问我先去哪一页。"],
+    ["In character, invite me in English to choose between transcription and pricing on the Four Hertz site.","中文开场。用你的角色风格介绍四赫兹的转写体验和价格页，让我选一个。"],
   ],
 };
 
@@ -666,10 +577,6 @@ const OPENING_ANGLES = {
   'about': [
     ['AmphionLive welcome. Offer a choice between model weights and training data.', '这里是 AmphionLive，可以先了解模型，也可以先聊训练数据。'],
   ],
-  'fourhz': [
-    ['Welcome me to the Four Hertz tour and let me choose between transcription and pricing.', '欢迎我来逛四赫兹，让我选先看转写体验还是价格。'],
-    ['Welcome me to Four Hertz. Ask which part of the site I want to see first.', '用一句话欢迎我来逛四赫兹，让我选哪里开始。'],
-  ],
   'voice-cloning': [
     ['Voice Cloning is open. The caller can pick a preset voice by name or number.', '欢迎来到声音克隆。问对方想试哪个音色，报名字或序号就行。'],
     ['Voice Cloning. The guest can choose a voice by name or number.', '声音克隆体验，先问来电者想听几号声音，或者直接说个音色名。'],
@@ -686,26 +593,25 @@ const OPENING_ANGLES = {
 };
 
 function liveOpening(id, {lang, scene, history = {}}) {
+  const tour = scene === 'fourhz';
   const key = Object.hasOwn(OPENING_ANGLES, scene) ? scene : Object.hasOwn(OPENING_ANGLES, id) ? id : 'open';
-  const pool = OPENING_ANGLES[key];
-  const slot = ['angle', lang, key].join(':');
+  const pool = tour ? TOUR_ANGLES[id] ?? TOUR_ANGLES.open : OPENING_ANGLES[key];
+  const slot = ['angle', lang, tour ? 'fourhz:' + id : key].join(':');
   const recent = Array.isArray(history[slot]) ? history[slot].filter(Number.isInteger) : [];
   const pick = pickFresh(pool, recent, Math.max(1, pool.length - 1));
   let prefix = lang === 'zh' ? '中文开场，一句短话。' : 'One short line in English. ';
   if (key === 'about' || key === 'blank' || key === 'storyteller')
     prefix = lang === 'zh' ? '中文问候。' : 'Brief English greeting. ';
   if (key === 'voice-cloning') prefix = lang === 'zh' ? '中文对白。' : 'Brief English greeting. ';
-  const cue = prefix + pick.value[lang === 'zh' ? 1 : 0];
+  const cue = (tour ? '' : prefix) + pick.value[lang === 'zh' ? 1 : 0];
   return {live: cue, nextHistory: {...history, [slot]: pick.nextRecent}};
 }
 
-// A connection event is distinct from anything the caller says. Older workers
-// can only speak a literal tool result, which also enters assistant history.
+// A live connection event never impersonates the caller or supplies forced speech.
 export function openingMessage(opener, info) {
   if (opener.live && info.live_opening === 1) {
     return {type: 'input.text', role: 'tool', text: 'result connected\n' + opener.live};
   }
-  if (opener.spoken) return {type: 'input.text', role: 'tool', text: 'result connected', spoken: opener.spoken};
 }
 
 export function storyGuidance(id, lang) {
@@ -731,32 +637,10 @@ function continuationOpening(id, text, zh) {
 
 export function buildPreviewOpening(id, {lang = 'en', scene = '', history = {}, continuation = ''} = {}) {
   const entry = toneById(id);
-  const zh = lang === 'zh';
-  const nextHistory = {...history};
-  function choose(name, list) {
-    const key = ['call', lang, name].join(':');
-    const recent = Array.isArray(history[key]) ? history[key].filter(Number.isInteger) : [];
-    const pick = pickFresh(list, recent, Math.max(1, list.length - 1));
-    nextHistory[key] = pick.nextRecent;
-    return pick.value[zh ? 1 : 0];
+  if (continuation && !scene) {
+    return {live: continuationOpening(entry.id, continuation, lang === 'zh'), nextHistory: {...history}};
   }
-
-  const parts = [];
-  const lines = Object.hasOwn(SCENE_LINES, scene) && SCENE_LINES[scene];
-  const tour = scene === 'fourhz' && TOUR_OPENINGS[entry.id];
-  if (tour) {
-    parts.push(choose('tour:' + entry.id, tour));
-  } else if (lines) {
-    const lead = SCENE_LEADS[entry.id];
-    if (lead) parts.push(choose('lead:' + entry.id, lead));
-    parts.push(choose(scene, lines));
-  } else {
-    parts.push(choose('greeting:' + entry.id, GREETINGS[entry.id] || GREETINGS.open));
-  }
-  const spoken = scene === 'order' ? '' : parts.join(zh ? '' : ' ');
-  if (continuation && !scene) return {spoken, live: continuationOpening(entry.id, continuation, zh), nextHistory};
-  const {live, nextHistory: updated} = liveOpening(entry.id, {lang, scene, history: nextHistory});
-  return {spoken, live, nextHistory: updated};
+  return liveOpening(entry.id, {lang, scene, history});
 }
 
 export function timeOfDayLabel(date = new Date(), lang = 'en') {

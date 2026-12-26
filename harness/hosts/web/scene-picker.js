@@ -137,29 +137,21 @@ export const SCENE_GUIDES = {
 const PERSONA_TIPS = {
   romantic: {
     en: [
-      'We’re exes in an elevator. You have twelve floors to win me back.',
-      'Tell me you love me five ways without saying the word love.',
-      'Our train leaves in thirty seconds. Say what you’ve been hiding.',
-      'We have one umbrella. Make me hope it never stops raining.',
-      'Our friends think we’re just friends. What did you whisper under the fireworks?',
-      'You just caught me wearing your shirt. What are you thinking?',
-      'Pick me up at the airport after a year apart. Forget your rehearsed speech.',
-      'Tell me the exact moment you knew we were in trouble. The good kind.',
-      'You’re calling from the future on our fiftieth anniversary. Tell me what stuck.',
-      'Pretend you dialed my number by accident. Now try to keep me on the line.',
-      'Tell me the story of how we fell in love three times in three different lives.',
-      'Tell me a bedtime story where we fall for each other in a bookstore that never closes.',
-      'My train is leaving. Give me one reason to miss it.'],
+      "Tell me how we fell in love.",
+      "Tell me about our first date.",
+      "What do you love about me?",
+      "Tell me about our first kiss.",
+      "What would our wedding be like?",
+      "Make me blush.",
+      "Give me a hug over the phone."],
     zh: [
-      '前任在电梯里重逢。给你十二层楼的时间，把我追回来。',
-      '咱俩只有一把伞。说几句话，让我舍不得雨停。',
-      '他们都觉得咱俩只是朋友。烟花响的时候你在我耳边说了什么？',
-      '偷穿你的衬衫被你撞见了。你脑子里冒出的第一句话是什么？',
-      '你是哪一秒发现自己彻底栽在我手里的？讲细一点。',
-      '从咱俩的金婚纪念日打给我。五十年了，哪件小事你还记得？',
-      '假装你打错了电话，再想尽办法让我舍不得挂。',
-      '给我讲个睡前故事，咱俩在一家不打烊的书店里相爱了。',
-      '把你藏在我大衣口袋里那封情书念给我听。'],
+      "讲讲我们是怎么相爱的。",
+      "讲讲咱俩第一次约会。",
+      "你喜欢我哪一点？",
+      "讲讲我们的初吻。",
+      "我们的婚礼会是什么样？",
+      "说点让我脸红的。",
+      "隔着电话抱抱我。"],
   },
   storyteller: {
     en: [
@@ -178,22 +170,21 @@ const PERSONA_TIPS = {
   },
   unhinged: {
     en: [
-      'Give a furious resignation speech on behalf of my last brain cell.',
-      'I bought a planner to procrastinate better. Destroy my logic.',
-      'My fridge is empty. Announce it like a national emergency.',
-      'I wore my gym clothes to take a nap. Rate my workout.',
-      'Roast me for buying a book about saving money on credit.',
-      'I took a taxi to reach my step goal. Be brutally honest.',
-      'Argue that Mondays should be banned, like your rent depends on it.'],
+      "Roast me.",
+      "Roast me based on my profession.",
+      "Roast my personality.",
+      "Roast my work habits.",
+      "What kind of person do you think I am?",
+      "How would you rate me?",
+      "I’m a programmer, roast me."],
     zh: [
-      '我买了个自律打卡本，三天还没拆封。贴吧老哥来锐评。',
-      '我穿着运动服睡了两个小时。老哥，给这训练强度打个分。',
-      '你是我的闹钟。我按了十四次再睡五分钟。现在开喷。',
-      '我为了凑步数打车去了公园。贴吧老哥，评价一下。',
-      '我充了健身卡，天天去那洗澡。老哥你骂醒我。',
-      '我写了个早睡计划，写到凌晨四点。开喷吧。',
-      '我把闹钟定成了老板的语音。评价一下我的精神状态。',
-      '我用半个月工资买了个防剁手神器。来，往死里吐槽。'],
+      "损我两句。",
+      "根据我的职业吐槽我。",
+      "吐槽一下我的性格。",
+      "吐槽我的工作习惯。",
+      "你觉得我是个什么样的人？",
+      "你给我打几分？",
+      "我是程序员，损我两句。"],
   },
   custom: {
     en: [
@@ -231,7 +222,7 @@ export function sceneGuide(id, lang, canDelegate = false, persona = 'open') {
   const key = [mode, lang, canDelegate].join('/');
   if (!normalTips.has(key)) {
     const topics = PERSONA_TIPS[mode]?.[lang] ?? copy.tips;
-    normalTips.set(key, canDelegate ? [...topics, ...LIVE_LOOKUPS[lang]] : topics);
+    normalTips.set(key, canDelegate && mode === 'open' ? [...topics, ...LIVE_LOOKUPS[lang]] : topics);
   }
   return {icon: guide.icon, ...copy, tips: normalTips.get(key)};
 }

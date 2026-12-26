@@ -194,8 +194,8 @@ it('keeps an English role prompt and the local date through New Year without a s
   expect(callPrompt(current, false, new Date(2026, 11, 25))).toMatchObject({cue: 'Hello!', instructions: plan.instructions});
 });
 
-it('keeps Custom before the wild voice and retires outdated stored choices', () => {
-  expect(TONE_MODES.map(t => t.id)).toEqual(['open', 'romantic', 'storyteller', 'custom', 'unhinged']);
+it('keeps Unhinged immediately after Lover and retires outdated stored choices', () => {
+  expect(TONE_MODES.map(t => t.id)).toEqual(['open', 'romantic', 'unhinged', 'storyteller', 'custom']);
   expect(toneById('roast').id).toBe('open');
   expect(toneById('romantic')).toMatchObject({label: 'Lover', short: 'Lover', labelZh: '温柔调情', shortZh: '温柔调情'});
 });
@@ -203,30 +203,34 @@ it('keeps Custom before the wild voice and retires outdated stored choices', () 
 it('varies a full rotation of Lover calls without storing transcripts or forcing a holiday greeting', () => {
   let history = {};
   const cues = new Set();
-  for (let n = 0; n < 8; n++) {
+  for (let n = 0; n < 4; n++) {
     const opening = buildPreviewOpening('romantic', {lang: 'en', now: new Date(2026, 11, 25, 10), history});
-    expect(opening.spoken).not.toContain('Merry Christmas');
-    expect(opening.spoken).not.toMatch(/How.s your day|[()（）]|[Ss]ystem prompt/);
-    cues.add(opening.spoken);
+    expect(opening.live).not.toContain('Merry Christmas');
+    expect(opening.live).not.toMatch(/How.s your day|[()（）]|[Ss]ystem prompt/);
+    cues.add(opening.live);
     history = opening.nextHistory;
     expect(Object.values(history).flat().every(Number.isInteger)).toBe(true);
   }
-  expect(cues.size).toBe(8);
+  expect(cues.size).toBe(4);
   const zh = buildPreviewOpening('romantic', {lang: 'zh', switched: true, now: new Date(2026, 11, 25), history});
-  expect(zh.spoken).toMatch(/[\u4e00-\u9fa5]/);
-  expect(zh.spoken).not.toContain('圣诞快乐');
+  expect(zh.live).toMatch(/[\u4e00-\u9fa5]/);
+  expect(zh.live).not.toContain('圣诞快乐');
 });
 
-it('opens Lover calls with a direct endearment in the interface language', () => {
+it('offers a live persona-specific tour and never supplies an assistant script', () => {
   for (const lang of ['en', 'zh']) {
-    for (const scene of ['', 'about', 'fourhz', 'voice-cloning', 'robot-yard', 'blank']) {
-      let history = {};
-      for (let n=0; n<12; n++) {
-        const {spoken, nextHistory} = buildPreviewOpening('romantic', {lang, scene, history});
-        expect(spoken).toMatch(lang === 'zh' ? /^(宝贝|亲爱的)，/ : /^(Darling|Sweetheart|My love),/);
-        history = nextHistory;
-      }
+    const tour = new Set();
+    for (const {id} of TONE_MODES) {
+      const a = buildPreviewOpening(id, {lang, scene: 'fourhz'});
+      const b = buildPreviewOpening(id, {lang, scene: 'fourhz', history: a.nextHistory});
+      expect(a.live).not.toBe(b.live);
+      expect(a.spoken).toBeUndefined();
+      expect(openingMessage(a, {})).toBeUndefined();
+      if (id === 'romantic') expect(a.live).toMatch(/darling|sweetheart|宝贝|亲爱的/i);
+      if (id === 'unhinged') expect(a.live).toMatch(/roast|损|开涮/i);
+      for (const cue of [a.live,b.live]) tour.add(cue);
     }
+    expect(tour.size).toBe(2 * TONE_MODES.length);
   }
 });
 
@@ -235,9 +239,9 @@ it('never invents a caller turn or a task to open a conversation', () => {
     let history = {};
     for (let n = 0; n < 10; n++) {
       const opening = buildPreviewOpening(id, {lang, history});
-      expect(opening.spoken).toBeTruthy();
+      expect(opening.live).toBeTruthy();
       expect(opening.cue).toBeUndefined();
-      expect(opening.spoken).not.toMatch(/Talk me into|Give me just|你想怎么跟我打招呼|先讲两句|delegate|[()（）]/);
+      expect(opening.live).not.toMatch(/Talk me into|Give me just|你想怎么跟我打招呼|先讲两句|delegate|[()（）]/);
       history = opening.nextHistory;
     }
   }
@@ -251,12 +255,12 @@ it('opens page tools with speech alone and never reads internal descriptions or 
       for (let i = 0; i < 4; i++) {
         const event = buildPreviewOpening('open', {lang, scene, switched: true, history});
         expect(event.cue).toBeUndefined();
-        expect(event.spoken).not.toMatch(/当前场景|你是|[()（）]|delegate|_robot|use_voice|read_help/);
-        lines.push(event.spoken);
+        expect(event.live).not.toMatch(/当前场景|你是|[()（）]|delegate|_robot|use_voice|read_help/);
+        lines.push(event.live);
         history = event.nextHistory;
       }
-      expect(new Set(lines).size).toBe(4);
-      expect(buildPreviewOpening('custom', {lang, scene}).spoken).toBeTruthy();
+      expect(new Set(lines).size).toBe(scene === 'fourhz' || scene === 'voice-cloning' ? 2 : 1);
+      expect(buildPreviewOpening('custom', {lang, scene}).live).toBeTruthy();
     }
   }
 });
@@ -277,7 +281,7 @@ it('uses the last completed line only inside one plain call, never in the standi
   expect(event).toEqual({type: 'input.text', role: 'tool', text: 'result connected\n' + opener.live});
   expect(event.text).toContain('kitten');
   expect(event.text).toContain('darling');
-  expect(openingMessage(opener, {}).spoken).not.toContain('kitten');
+  expect(openingMessage(opener, {})).toBeUndefined();
   expect(resume({...current, switchedAt: 24}, plan)).toBeUndefined();
   const hello = {session, previousAnswer: {session, text: 'Hello there!'}};
   expect(resume(hello, plan)).toBeUndefined();

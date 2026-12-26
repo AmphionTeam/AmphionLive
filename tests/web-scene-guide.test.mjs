@@ -31,7 +31,8 @@ it('offers persona-specific ideas in general calls and adds live lookups only wi
       const connected = sceneGuide('normal', lang, true, id);
       expect(plain.tips.length).toBeGreaterThanOrEqual(4);
       expect(plain.fixedTipCount).toBeUndefined();
-      expect(connected.tips.length).toBeGreaterThan(plain.tips.length);
+      if (id === 'open') expect(connected.tips.length).toBeGreaterThan(plain.tips.length);
+      else expect(connected.tips).toEqual(plain.tips);
       expect(connected.tips.slice(0, plain.tips.length)).toEqual(plain.tips);
       expect(new Set(connected.tips).size).toBe(connected.tips.length);
       expect(sceneGuide('normal', lang, true, id).tips).toBe(connected.tips);
@@ -41,7 +42,8 @@ it('offers persona-specific ideas in general calls and adds live lookups only wi
     expect(groups.size).toBe(5);
   }
   expect(sceneGuide('normal', 'en', false, 'romantic').tips.join(' ')).toMatch(/love|darling/i);
-  expect(sceneGuide('normal', 'zh', true, 'romantic').tips.join(' ')).toContain('烟花');
+  expect(sceneGuide('normal', 'zh', true, 'romantic').tips.join(' ')).toContain('我们是怎么相爱的');
+  expect(sceneGuide('normal', 'en', true, 'unhinged').tips).toContain('Roast me based on my profession.');
 });
 
 it('reshuffles from the first item, avoids consecutive leads and leaves the catalog intact', () => {
@@ -61,7 +63,8 @@ it('composes each supported opening in the session, with no fake caller input or
       const b = buildPreviewOpening(id,{lang,history:a.nextHistory});
       const first = openingMessage(a,{live_opening:1});
       assert.deepEqual(first, {type:'input.text', role:'tool', text:'result connected\n' + a.live});
-      assert.deepEqual(openingMessage(a,{}), {type:'input.text', role:'tool', text:'result connected', spoken:a.spoken});
+      assert.equal('spoken' in a, false);
+      assert.equal(openingMessage(a,{}), undefined);
       if (id !== 'custom') assert.notEqual(a.live,b.live);
     }
     for (const scene of ['fourhz','voice-cloning','about','robot-yard','blank','order']) {
