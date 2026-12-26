@@ -713,7 +713,23 @@ export function storyGuidance(id, lang) {
   return lang === 'zh' ? '我让你讲故事时，第一句就讲故事正文，自己从开头一直讲到结局，三百字左右。' : 'On a story request, tell the whole story yourself, around 200 words. Begin with the first line of the story and continue all the way through the ending.';
 }
 
-export function buildPreviewOpening(id, {lang = 'en', scene = '', history = {}} = {}) {
+// A persona change starts a new socket. Only a reply to real speech can be
+// carried forward, as context in the connection event, never as caller text.
+const CONTINUE_TOPIC = {
+  romantic: ['Start with darling or sweetheart. Add one flirty thought on the same subject.', '先喊亲爱的或宝贝，接着这个话题撩我一句。'],
+  open: ['Keep chatting about that like a friend, with a fresh thought.', '像朋友一样顺着这个话题往下聊一句新的。'],
+  storyteller: ['Turn that into a story. Start with something I can hear.', '把这件事接成故事，从我听到的一个动静讲起。'],
+  unhinged: ['Roast that with one new punchline.', '拿这事再损我一句，来个新梗。'],
+  custom: ['Stay on topic in character, with a fresh thought.', '用你的角色接着这个话题聊一句新的。'],
+};
+
+function continuationOpening(id, text, zh) {
+  const previous = (zh ? '你上一句说的是' : 'Your previous line was ') + JSON.stringify(text);
+  const next = CONTINUE_TOPIC[id] ?? CONTINUE_TOPIC.custom;
+  return previous + '\n' + next[zh ? 1 : 0];
+}
+
+export function buildPreviewOpening(id, {lang = 'en', scene = '', history = {}, continuation = ''} = {}) {
   const entry = toneById(id);
   const zh = lang === 'zh';
   const nextHistory = {...history};
@@ -737,8 +753,10 @@ export function buildPreviewOpening(id, {lang = 'en', scene = '', history = {}} 
   } else {
     parts.push(choose('greeting:' + entry.id, GREETINGS[entry.id] || GREETINGS.open));
   }
+  const spoken = scene === 'order' ? '' : parts.join(zh ? '' : ' ');
+  if (continuation && !scene) return {spoken, live: continuationOpening(entry.id, continuation, zh), nextHistory};
   const {live, nextHistory: updated} = liveOpening(entry.id, {lang, scene, history: nextHistory});
-  return {spoken: scene === 'order' ? '' : parts.join(zh ? '' : ' '), live, nextHistory: updated};
+  return {spoken, live, nextHistory: updated};
 }
 
 export function timeOfDayLabel(date = new Date(), lang = 'en') {

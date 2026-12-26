@@ -784,11 +784,11 @@ function loadOpenerHistory() {
   }
 }
 
-function nextDynamicOpener(plan, {switched = false} = {}) {
+function nextDynamicOpener(plan, {switched = false, continuation} = {}) {
   if (localPreview()) {
     const scene = plan.service ? 'order' : plan.target.help ? 'about' : plan.target.workspace?.name;
     const {nextHistory, ...opening} = buildPreviewOpening(plan.tone?.id, {
-      lang: plan.promptLanguage ?? serviceLanguage(), scene, history: loadOpenerHistory(), switched,
+      lang: plan.promptLanguage ?? serviceLanguage(), scene, history: loadOpenerHistory(), continuation,
     });
     pref.set(PREFS.recentOpeners, JSON.stringify(nextHistory));
     plan.greeting = false;
@@ -2689,10 +2689,6 @@ function callPrompt(current, local, now = new Date()) {
   const note = zh ? `今天是${date}，现在是${period}。${season}` : `Today is ${date}. It’s ${period} here. ${season}`.trim();
   let cue = opener && !opener.spoken && !opener.live ? (zh ? '你好！' : 'Hello!') : '';
   if (opener?.cue) cue = opener.cue;
-  if (opener?.continuation) {
-    const line = JSON.stringify(opener.continuation);
-    cue = zh ? `你上句说的是${line}。接着聊点新的吧。` : `You just said ${line}. What comes next?`;
-  }
   // The server reads either the raw system override or the scene context, depending on the call.
   if (instructions) {
     const full = instructions + '\n' + note;
@@ -2713,11 +2709,11 @@ function toneContinuation(current, plan) {
   // Never carry a paste, a tool request, a partial answer or another scene across a socket.
   if (!localPreview() || plan.service || plan.target.kind !== 'plain' || plan.target.help) return;
   const last = current.previousAnswer;
-  if (!last || last.session !== current.session || last.turn !== current.lastSpokeAt || current.replyOpen
-      || (last.turn && current.pasteTurn === last.turn)) return;
+  if (!last?.turn || last.session !== current.session || last.turn !== current.lastSpokeAt
+      || current.replyOpen || current.pasteTurn === last.turn || last.turn <= (current.switchedAt ?? 0)) return;
   const text = Array.from(last.text.trim()).slice(-280).join('');
   if (!text || /[<>]|https?:|\[paste #|\[USER TEXT #/i.test(text)) return;
-  return {continuation: text};
+  return text;
 }
 
 async function begin(current) {
@@ -3361,7 +3357,7 @@ function swapScene(current, plan, {toneChange = false} = {}) {
   }
   plan.greeting = (plan.tone || plan.target.kind === 'plain')
     ? false : Boolean(plan.target.help || sceneGreeting(plan.target.workspace?.name, plan.promptLanguage));
-  current.opener = followup || nextDynamicOpener(plan, {switched: true}) || sceneOpener(plan);
+  current.opener = nextDynamicOpener(plan, {switched: true, continuation: followup}) || sceneOpener(plan);
   const nextToneTag = plan.tone ? toneDisplay(plan.tone, plan.promptLanguage || promptLanguageChoice()).label : '';
   const nextSceneTag = targetLabel(plan.target);
   const nextLabel = plan.target.kind === 'plain' ? (nextToneTag || nextSceneTag) : (nextToneTag && nextSceneTag ? `${nextSceneTag} · ${nextToneTag}` : (nextSceneTag || nextToneTag));
@@ -5480,7 +5476,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v175';
+const WEB_VERSION = 'v176';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

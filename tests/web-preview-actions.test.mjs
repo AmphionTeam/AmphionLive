@@ -2,7 +2,7 @@ import {voiceToolsForLanguage} from '../harness/hosts/web/workspace-preview.js';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {expect, it, vi} from 'vitest';
-import {TONE_MODES, toneById, buildPreviewOpening, timeOfDayLabel} from '../harness/hosts/web/tone-modes.js';
+import {TONE_MODES, toneById, buildPreviewOpening, openingMessage, timeOfDayLabel} from '../harness/hosts/web/tone-modes.js';
 
 const source = readFileSync(new URL('../harness/hosts/web/app.js', import.meta.url), 'utf8');
 const section = (a, b) => source.slice(source.indexOf(a), source.indexOf(b));
@@ -268,11 +268,20 @@ it('uses the last completed line only inside one plain call, never in the standi
   const plan = {target: {kind: 'plain'}, instructions: 'Lover.', memories: []};
   const current = {session, plan, promptLanguage: 'en', lastSpokeAt: 23,
     previousAnswer: {session, turn: 23, text: 'The kitten is hiding under the piano.'}};
-  const opener = resume(current, plan);
+  const continuation = resume(current, plan);
+  const opener = buildPreviewOpening('romantic', {lang: 'en', continuation});
   const message = callPrompt({...current, opener, switchedAt: 1}, true);
-  expect(message.cue).toContain('kitten');
-  expect(message.cue).not.toContain('Hello!');
+  expect(message.cue).toBe('');
   expect(message.instructions).not.toContain('kitten');
+  const event = openingMessage(opener, {live_opening: 1});
+  expect(event).toEqual({type: 'input.text', role: 'tool', text: 'result connected\n' + opener.live});
+  expect(event.text).toContain('kitten');
+  expect(event.text).toContain('darling');
+  expect(openingMessage(opener, {}).spoken).not.toContain('kitten');
+  expect(resume({...current, switchedAt: 24}, plan)).toBeUndefined();
+  const hello = {session, previousAnswer: {session, text: 'Hello there!'}};
+  expect(resume(hello, plan)).toBeUndefined();
+  expect(resume({...hello, lastSpokeAt: 0, previousAnswer: {...hello.previousAnswer, turn: 0}}, plan)).toBeUndefined();
   for (const change of [{session: {}}, {lastSpokeAt: 24}, {replyOpen: true}, {pasteTurn: 23}, {previousAnswer: null}]) {
     expect(resume({...current, ...change}, plan)).toBeUndefined();
   }
