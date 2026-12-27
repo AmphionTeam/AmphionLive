@@ -14,7 +14,14 @@ export const VIEWS = ['chat', 'workspace', 'settings', 'about', 'help'];
 export const SETTINGS_SECTIONS = ['frontend', 'backend', 'account'];
 const SETTINGS = ['voice', 'scene'];
 export const FOURHZ_SCENE_ALIASES = ['Four Hertz', 'fourhz.ai', '4Hz', '4 赫兹', '四赫兹'];
-export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help']);
+// A docs-enabled call owns both lookups in the browser. Enabling the
+// older caption router as well can inject a second, generic answer.
+export function gatewayAbout(tools, open) {
+  if (!tools.some(t => t.name === 'read_help') || tools.some(t => t.name === 'grep_docs')) return {};
+  return {fourhz_about: open ? 'open' : 'available'};
+}
+
+export const APP_TOOL_NAMES = new Set(['open_view', 'get_settings', 'change_setting', 'read_help', 'grep_docs']);
 
 const help = {en: messages(HELP_TEXT, 'en'), zh: messages(HELP_TEXT, 'zh-CN')};
 const ABOUT_OPEN_DESCRIPTION = ' After opening About (关于), give the short introduction from the say field. '

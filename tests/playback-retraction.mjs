@@ -399,3 +399,59 @@ test('only an opted-in PCM session requests and forwards playback edits', () => 
     assert.equal(count, Number(expected));
   }
 });
+
+test('tempo preserves pitch and total source marks for PCM and decoded Opus at both sample rates', () => {
+  const size = 48000 * 2;
+  for (const rate of [44100,48000]) for (const tempo of [1,1.05,1.09,1.10]) for (const float of [false,true]) {
+    const p = player(rate);
+    p.send({type:'tempo',rate:tempo});
+    p.send({type:'reply.started'});
+    const data = Float32Array.from({length:size},(_,i)=>.45*Math.sin(2*Math.PI*216*i/48000));
+    if (float) p.send({type:'pushf32',pcm:data.buffer});
+    else p.send({type:'push',pcm:Int16Array.from(data,x=>Math.round(32767*x)).buffer});
+    p.send({type:'mark',id:9});
+    p.end('final',size,0);
+    let n=0, last=0, crossings=0;
+    while (!p.played.length && n<rate*2.2) {
+      const out=p.render(128);
+      for(const x of out){assert(Number.isFinite(x));if(x>=0&&last<0)crossings++;last=x}
+      n+=128;
+    }
+    assert.deepEqual(p.played,[9]);
+    assert.deepEqual(p.drained,['final']);
+    assert(Math.abs(n/rate - 2/tempo)<.012);
+    assert(Math.abs(crossings*rate/n - 216)<1.8);
+  }
+});
+
+test('tempo does not spend a thin buffer, replay discarded samples, or retain stale marks on interruption',()=>{
+  const p=player();
+  p.send({type:'tempo',rate:1.05});
+  p.push(4200,14400);
+  p.send({type:'mark',id:1});
+  for(let i=0;i<112;i++)p.render(128);
+  p.render(63);
+  assert.deepEqual(p.played,[]);
+  p.render(1);assert.deepEqual(p.played,[1]);
+  p.push(7200,75000);
+  p.send({type:'mark',id:2});
+  for(let i=0;i<125;i++)p.render(128);
+  p.send({type:'flush',bargeIn:true});
+  for(let i=0;i<3;i++)p.render(128);
+  assert.deepEqual(p.played,[1,2]);
+  assert(p.render(128).every(x=>x===0));
+  p.mark(3);p.push(900,42000);p.retract(3);
+  assert(p.render(128).every(x=>x===0));
+});
+
+test('a 500 ms packet gap reserves buffer until stable or the whole reply is available',()=>{
+  const p=player();
+  p.send({type:'tempo',rate:1.1});
+  p.push(5300,4800);
+  p.render(24000);
+  p.push(5300,48000);p.send({type:'mark',id:4});
+  for(let i=0;i<412;i++)p.render(128);
+  assert.deepEqual(p.played,[]);
+  p.render(64);
+  assert.deepEqual(p.played,[4]);
+});

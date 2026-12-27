@@ -614,6 +614,25 @@ export function openingMessage(opener, info) {
   }
 }
 
+// A short chat message can switch languages after the opening. Keep the user's
+// words intact for transcription and delegation. Skip pasted material and ambiguity.
+export function typedReplyLanguage(plan, text) {
+  if (plan?.target?.kind !== 'plain' || plan.service || plan.target.help || plan.target.workspace ||
+      !plan.tone || plan.tone.id === 'custom' || plan.tone.id === 'default' || typeof text !== 'string' || text.length > 200 ||
+      /[\n\r`{}<>\\/=@#]|https?:/i.test(text)) return '';
+  if (/翻译|[英中日俄法德韩西][语文]|\b(translate|in (chinese|mandarin|russian|japanese|spanish|french|german))\b/i.test(text)) return '';
+  const han = (text.match(/[\u3400-\u9fff]/g) || []).length;
+  const words = text.match(/[A-Za-z]+/g) || [];
+  if (plan.promptLanguage === 'en' && han >= 2 && han > words.length && !/[^\p{Script=Han}\p{P}\p{N}\p{Z}a-z]/iu.test(text)) {
+    return '这条消息是中文。除非对方另有要求，用中文回复。';
+  }
+  if (plan.promptLanguage === 'zh' && words.length >= 2 && !/[^\p{P}\p{N}\p{Z}a-z]/iu.test(text) &&
+      /\b(i|my|you|your|what|how|why|tell|please|could|would|the|can|let|about|give|say|make|roast)\b/i.test(text)) {
+    return 'The message is in English. Reply in English unless asked otherwise.';
+  }
+  return '';
+}
+
 export function storyGuidance(id, lang) {
   if (id !== 'open' && id !== 'romantic' && id !== 'storyteller') return '';
   return lang === 'zh' ? '我让你讲故事时，第一句就讲故事正文，自己从开头一直讲到结局，三百字左右。' : 'On a story request, tell the whole story yourself, around 200 words. Begin with the first line of the story and continue all the way through the ending.';

@@ -30,6 +30,10 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     this.underruns = 0;
     this.dropped = 0;
     this.replyStart = 0;
+    this.extra = 0;
+    this.unstableUntil = 0;
+    this.packetAt = -1;
+    this.owed = this.nextMatch = 0;
     this.marks = [];
     this.keepUntil = 0;
     this.final = false;
@@ -53,6 +57,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
           this.dryAt = undefined;
           this.gain = 1;
         }
+        this.packetAt = -1;
         this.replyStart = this.write;
         this.audioEnd = undefined;
       } else if (data?.type === 'audio.end') {
@@ -74,6 +79,9 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       } else if (data?.type === 'flush') {
         this.flush(data);
         this.trimMarks();
+      } else if (data?.type === 'tempo') {
+        this.extra = Number.isFinite(data.rate) && data.rate > 1 && data.rate <= 1.10 ? data.rate - 1 : 0;
+        this.owed = this.nextMatch = 0;
       } else if (data?.type === 'prime' && data.ms > 0) {
         // A server that makes speech faster than real time (session.ready audio_prime_ms) needs less cushion.
         this.primeMs = Math.min(PRIME_MS, data.ms);
@@ -101,7 +109,9 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     }
     for (let i = 0; i < n; i += 1) this.ring[(this.write + i) % CAPACITY] = pcm[offset + i] * scale;
     this.write += n;
-    this.lastPush = currentTime;
+    // A large in-reply gap means this connection needs its whole buffer.
+    if (this.packetAt >= 0 && currentTime - this.packetAt >= .40) this.unstableUntil = currentTime + 30;
+    this.packetAt = this.lastPush = currentTime;
     // more audio soon after running dry is a real gap; after a pause it is just the next reply
     if (this.dryAt !== undefined && currentTime - this.dryAt < 1) this.underruns += 1;
     this.dryAt = undefined;
@@ -144,6 +154,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     if (audioComplete && this.shortTail()) this.keepUntil = this.write;
     this.audioEnd = undefined;
     this.segment = undefined;
+    this.owed = this.nextMatch = 0;
     if (this.state !== 'playing' || this.greeting || this.buffered() <= 0) return this.clear();
     this.final = true;
     if ((bargeIn || audioComplete) && this.read < this.keepUntil) {
@@ -161,6 +172,8 @@ class PlaybackProcessor extends AudioWorkletProcessor {
   }
 
   clear() {
+    this.owed = this.nextMatch = 0;
+    this.packetAt = -1;
     this.read = this.write;
     this.gain = 1;
     this.state = 'idle';
@@ -174,6 +187,68 @@ class PlaybackProcessor extends AudioWorkletProcessor {
     return this.write - this.read;
   }
 
+  // Keep the source clock and speaker pitch. Occasionally overlap two similar
+  // waveforms a few ms apart, preserving the original positions of marks,
+  // retractable segments and playback.drained in the 48 kHz source stream.
+  compress(count) {
+    if (!this.extra || this.state !== 'playing' || this.greeting || this.read < this.keepUntil) return;
+    const available = this.buffered();
+    // A long stream may arrive at exactly 1x. Spend only surplus audio, never
+    // build up a deficit to repay after a network stall.
+    const room = this.final ? 1 : currentTime < this.unstableUntil ? 0
+      : Math.min(1, Math.max(0, (available - 0.48 * SOURCE_RATE) / (0.36 * SOURCE_RATE)));
+    this.owed += room * this.extra * count * this.step;
+    if (this.owed < 185 || this.read < this.nextMatch || room === 0) return;
+    const base = Math.floor(this.read);
+    const span = 480; // 10 ms
+    const limit = base + span + 480 + 1;
+    if (limit > this.write || (this.segment && base < this.segment.start && this.segment.start < limit) ||
+        (this.segment && base <= this.segment.firstSound && this.segment.firstSound < limit) ||
+        (base < this.replyStart && this.replyStart < limit) || (this.marks.length && this.marks[0].at < limit)) return;
+    const buf = this.ring;
+    let power = 0;
+    for (let i = 0; i < span; i += 4) {
+      const x = buf[(base + i) % CAPACITY];
+      power += x * x;
+    }
+    const target = Math.min(384, this.owed);
+    let distance = Math.round(target), best = -Infinity, similarity = 0;
+    // Search at 12 kHz, refine at the source rate. The normalized score also
+    // penalizes a large energy change, so consonant onsets are left intact.
+    for (let pass = 0; pass < 2 && power > 1e-7; ++pass) {
+      const begin = pass ? distance - 3 : 92;
+      const end = pass ? distance + 3 : 476;
+      for (let d = begin; d <= end; d += pass ? 1 : 4) {
+        let xy = 0, yy = 0;
+        for (let i = 0; i < span; i += 4) {
+          const y = buf[(base + d + i) % CAPACITY];
+          xy += buf[(base + i) % CAPACITY] * y;
+          yy += y * y;
+        }
+        const corr = 2 * xy / (power + yy);
+        const score = corr - .00085 * Math.abs(d - target);
+        if (score > best) { best = score; distance = d; similarity = corr; }
+      }
+    }
+    if (power > 1e-7 && similarity < .72 && this.owed < 325) {
+      this.nextMatch = this.read + 384;
+      return;
+    }
+    // In-place overlap must run backwards. Match the power of noisy sounds
+    // with a bounded gain that tends to 1 for highly correlated speech.
+    const correction = .5 * (1 - Math.max(0, similarity));
+    for (let i = span - 1; i >= 0; --i) {
+      const f = i / (span - 1);
+      const w = f * f * (3 - 2 * f);
+      const k = (base + distance + i) % CAPACITY;
+      const x = buf[(base + i) % CAPACITY];
+      buf[k] = (x + (buf[k] - x) * w) * (1 + correction * 3 * w * (1 - w));
+    }
+    this.read += distance;
+    this.nextMatch = this.read + span;
+    this.owed -= distance;
+  }
+
   process(inputs, outputs) {
     const output = outputs[0];
     const out = output[0];
@@ -181,6 +256,7 @@ class PlaybackProcessor extends AudioWorkletProcessor {
       const waited = currentTime - this.lastPush;
       if (this.buffered() >= this.prime || waited * 1000 >= FLUSH_IDLE_MS) this.state = 'playing';
     }
+    this.compress(out.length);
     // Only a shortage inside this render block is certain. A packet can still
     // arrive before the next one, even when less than 5 ms remains.
     const playable = Math.floor((this.buffered() - 1 + SAMPLE_EPSILON) / this.step) + 1;

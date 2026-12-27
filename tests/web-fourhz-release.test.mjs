@@ -1,3 +1,4 @@
+import {docsTool} from '../harness/hosts/web/help-docs.js';
 import {test, beforeAll} from 'vitest';
 import {SERVING_NAME_RULE, SUBMITTED_TEXT_RULE} from '../harness/hosts/web/prompt-template.js';
 import assert from 'node:assert/strict';
@@ -67,7 +68,7 @@ function getPlan(scene, lang) {
   const functions = ['sessionPlan', 'publicNeedsAgent', 'helpContext', 'nameRule', 'localAgentLine']
     .map(functionText)
     .join('\n');
-  return runInNewContext(functions + '\nsessionPlan(target)', {...context(lang), target});
+  return runInNewContext(functions + '\nsessionPlan(target)', {...context(lang), docsTool, target});
 }
 beforeAll(async () => {
   globalThis.location = {
@@ -123,6 +124,7 @@ for (const lang of ['en', 'zh'])
         names.includes('read_help'),
         ['normal', 'about', 'fourhz', 'blank'].includes(id)
       );
+      assert.equal(names.includes('grep_docs'), id === 'about');
       const greeting = sceneGreeting(id, lang);
       if (id === 'about' || STARTER_SCENES.includes(id)) {
         const file = id === 'about' ? 'about-' + lang : greeting.file;
@@ -273,7 +275,13 @@ test('opening About during a call uses the existing tools and announces only on 
       ['about.view', true, false],
     ]
   );
-  assert.match(source, /fourhz_about: about \? 'open' : 'available'/);
+  const read = {name: 'read_help'};
+  const grep = {name: 'grep_docs'};
+  assert.deepEqual(tools.gatewayAbout([read], false), {fourhz_about: 'available'});
+  assert.deepEqual(tools.gatewayAbout([read], true), {fourhz_about: 'open'});
+  assert.deepEqual(tools.gatewayAbout([grep, read], true), {});
+  assert.deepEqual(tools.gatewayAbout([], false), {});
+  assert.match(source, /publicDemo \? gatewayAbout\(current.tools, about\)/);
   assert.equal(typeof DuplexSession.prototype.sendJson, 'function');
 });
 

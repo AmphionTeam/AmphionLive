@@ -275,24 +275,39 @@ const VOICE_ZH = new Map([
   ['President C', '总统 C'], ['Vice President A', '副总统 A'],
 ]);
 
-export function voiceToolsForLanguage(tools, lang) {
-  if (lang !== 'zh') return tools;
+export function voiceToolsForLanguage(tools, lang, ordered = false) {
+  if (!ordered && lang !== 'zh') return tools;
+  const zh = lang === 'zh';
   return tools.map(tool => {
     const voice = tool.parameters?.properties?.voice;
     if (tool.name !== 'use_voice' || !voice?.enum?.length || !voice.enum.every(name => VOICE_ZH.has(name))) return tool;
-    const names = voice.enum.map(name => VOICE_ZH.get(name));
-    const list = names.map((name, i) => `${i + 1} ${name}`).join('，');
-    return {...tool, description: `用户要求换声音时调用。按列表选名字：${list}。恢复原声用 change_setting。`,
+    const names = zh ? voice.enum.map(name => VOICE_ZH.get(name)) : voice.enum;
+    const labels = names.map((name, i) => `${i + 1} ${name}`);
+    if (!ordered) return {...tool,
+      description: `用户要求换声音时调用。按列表选名字：${labels.join('，')}。恢复原声用 change_setting。`,
       parameters: {...tool.parameters, properties: {...tool.parameters.properties,
         voice: {...voice, enum: names, description: '用户选择的名字'}}}};
+    const description = zh ? '切换到点名的音色。询问和否定句不用调用。' : 'Switch on request. No action for questions about a voice or requests to stay put.';
+    const second = {type: 'string', enum: ['none', ...labels], description: zh
+      ? '仅当用户点了两个才填第二个，否则省略。'
+      : 'Omit for one voice. Only specify this for a second requested voice.'};
+    return {...tool, description, parameters: {...tool.parameters,
+      required: [...new Set([...(tool.parameters.required ?? []), 'voice'])],
+      properties: {...tool.parameters.properties,
+        voice: {...voice, enum: labels, description: zh ? '用户选择的音色' : 'The requested preset'},
+        next_voice: second}}};
   });
 }
 
+// Preserve the page's original preset keys. Check number AND label against the
+// actual list, so a stale number can never silently select a different preset.
 function voiceCallForPage(call, tools) {
   const value = call?.arguments?.voice;
   if (call?.name !== 'use_voice' || !value) return call;
   const names = tools.find(tool => tool.name === 'use_voice')?.parameters?.properties?.voice?.enum;
-  const name = names?.find(n => VOICE_ZH.get(n) === value);
+  const name = names?.find((n, i) => VOICE_ZH.has(n) && (
+    VOICE_ZH.get(n) === value || `${i + 1} ${n}` === value || `${i + 1} ${VOICE_ZH.get(n)}` === value
+  ));
   return name ? {...call, arguments: {...call.arguments, voice: name}} : call;
 }
 

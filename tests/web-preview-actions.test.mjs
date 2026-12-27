@@ -184,6 +184,11 @@ it('keeps an English role prompt and the local date through New Year without a s
   const holiday = callPrompt(current, true, new Date(2026, 11, 25, 23));
   expect(holiday.cue).toBe('Hello!');
   expect(holiday.instructions).toContain('Christmas holidays');
+  for (const [offset, name] of ['Christmas Eve', 'Christmas Day', 'Boxing Day'].entries()) {
+    const local = new Date(2026,11,24+offset,23,58);
+    expect(callPrompt(current, true, local).instructions).toContain('Today is '+name+'.');
+  }
+  expect(callPrompt(current, true, new Date(2026,11,27,0,1)).instructions).not.toContain('Christmas');
   expect(callPrompt({...current, opener: {spoken:'Hello, love.'}}, true, new Date(2026,11,25)).cue).toBe('');
   expect(holiday.instructions).toContain('Role: explorer.');
   expect(holiday.instructions).toContain('Friday, December 25, 2026');

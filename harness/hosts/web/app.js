@@ -1,10 +1,12 @@
+import {docsCaption, docsPanel, docsTool} from './help-docs.js';
+import {voiceAuditions} from './voice-auditions.js';
 import {DuplexSession, DEFAULT_VOICE, VOICES, defaultServerUrl, probeHealth, FAILURES, redact, offeredProtocols, networkUnstable,
   UNSTABLE_TEXT} from './client.js';
 import {AudioIO, audioSupport} from './audio.js';
 import {OpusDownlink, OpusUplink, opusSupported} from './opus.js';
 import {Auth} from './auth.js';
 import {ORB_LOOKS, Orb} from './orb.js';
-import {APP_TOOL_NAMES, FOURHZ_SCENE_ALIASES, HELP_TOPICS, aboutLanguage, appSessionTools, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from './app-tools.js';
+import {APP_TOOL_NAMES, FOURHZ_SCENE_ALIASES, HELP_TOPICS, aboutLanguage, appSessionTools, gatewayAbout, guessScene, helpEntry, helpIndex, runAppTool, sceneName} from './app-tools.js';
 import {AdminView} from './admin.js';
 import {MemoryView} from './memory.js';
 import {CALLS_PATH, callRoute, MyCallsView} from './my-calls.js';
@@ -32,7 +34,7 @@ import {mountSceneMenu, mountSceneTips, sceneGuide} from './scene-picker.js';
 import {loadGreetingAudio, sceneGreeting} from './scene-greetings.js';
 import {loadReportSample, renderBenchmarks} from './info-report.js';
 import {createTrialLimit, FAREWELL_TIMEOUT_MS, TRIAL_FAREWELL, TRIAL_MS} from './trial-limit.js';
-import {DEFAULT_TONE_ID, TONE_MODES, buildDynamicOpener, buildPreviewOpening, openingMessage, storyGuidance, buildSceneDynamicOpener, timeOfDayLabel, resolveTonePrompt, toneById, toneDisplay} from './tone-modes.js';
+import {DEFAULT_TONE_ID, TONE_MODES, typedReplyLanguage, buildDynamicOpener, buildPreviewOpening, openingMessage, storyGuidance, buildSceneDynamicOpener, timeOfDayLabel, resolveTonePrompt, toneById, toneDisplay} from './tone-modes.js';
 
 const $ = id => document.getElementById(id);
 const tr = messages(APP_TEXT);
@@ -2432,8 +2434,8 @@ function previewContext(plan, tone, lang) {
   const scene = plan.target.help ? 'about' : plan.target.workspace?.name;
   const guidance = {
     'voice-cloning': zh
-      ? '你带我试听声音。只在我要求换声时先调 use_voice，填对应的中文名，等切换成功再说话。'
-      : 'Help me try voices. Only for a switch request, call use_voice first with the listed name matching my choice. Wait for success before speaking.',
+      ? '说别换、问名字或只是提到声音，直接回答。让我换声或试听，先调 use_voice。听一个只填 voice，听两个把第二个写进 next_voice。每次换声成功就念当前那句，别再切一次。恢复原声用 change_setting，voice 选 default。'
+      : 'Answer without switching if I name a voice in passing, ask about one, or say to stay put. To play a voice call use_voice first. Fill voice only, unless I request two in order. Then include next_voice. After each switch speak just that line. The player handles the sequence. To restore your own voice use change_setting, voice default.',
     'robot-yard': zh
       ? '问局面或建议只用 look。只有我下令才用 move_robot 或 go_to 移动。报完结果等我。'
       : 'Use look alone for questions about the board. Only move on my command with move_robot or go_to. Report the result and wait.',
@@ -2441,10 +2443,10 @@ function previewContext(plan, tone, lang) {
       ? '开网页用 show_page，问内容用 read_page，翻屏用 scroll 和 count。只做我点名的操作，做完等我。'
       : 'Use show_page to open, read_page for questions and scroll with count for screens. Do only the steps I ask for, then wait.',
     about: zh
-      ? '你是 AmphionLive 讲解员。每个问题或追问先调 read_help，按提问语言和返回内容回答。语音编排框架用 harness。'
-      : 'Guide me through AmphionLive. Call read_help before answering each question or follow-up, in my language. Use harness for voice orchestration.',
+      ? '你是 AmphionLive 讲解员。查硬件、内存、命令或配置细节先用 grep_docs，介绍项目主题先用 read_help。按问题语言、根据结果回答一次。'
+      : 'Guide me through AmphionLive. Search grep_docs for requirements, RAM, commands and configuration. Use read_help for topic overviews. Answer once from the result in my language.',
   };
-  if (scene === 'voice-cloning') plan.tools = voiceToolsForLanguage(plan.tools, lang);
+  if (scene === 'voice-cloning') plan.tools = voiceToolsForLanguage(plan.tools, lang, true);
   const lines = [tone];
   if (guidance[scene]) lines.push(guidance[scene]);
   else {
@@ -2538,6 +2540,13 @@ function sessionPlan(target = selectedTarget()) {
   const game = target.kind === 'demo' && demoIsGame(agent);
   const pageTools = appSessionTools({...appToolChoices(agent), help: Boolean(target.help || appToolsOn && !game), canDelegate: Boolean(computer)})
     .filter(tool => tool.name === 'read_help' || appToolsOn && (!game || tool.name === 'change_setting'));
+  if (target.help) {
+    const topic = pageTools.findIndex(t => t.name === 'read_help');
+    if (topic >= 0) pageTools[topic] = {...pageTools[topic], description: promptLanguage === 'zh'
+      ? '打开「关于」页的指定主题并返回概览。技术细节用 grep_docs。'
+      : 'Open an About section for a topic overview. For technical details use grep_docs.'};
+    pageTools.unshift(docsTool(promptLanguage === 'zh'));
+  }
   const appTools = pageTools.length > 0;
   const tools = [...own, ...pageTools];
   // No computer on this call (Delegation off, page tools only): delegate stays out of the tools block, so the server
@@ -2605,13 +2614,8 @@ function helpContext(language, dedicated) {
   if (!dedicated) return language === 'zh'
     ? '询问 AmphionLive 或「关于」页的内容时，先静默调用 read_help 打开具体章节。按本轮问题的语言回答。不要委派查网页。只要求打开关于页时用 open_view。外部任务仍可委派。'
     : 'For questions about AmphionLive or its About page, silently call read_help for the specific topic first. Use the current question’s language. Never delegate these lookups. Use open_view to open About. Delegate external tasks as usual.';
-  return language === 'zh'
-    ? `你负责 AmphionLive 关于页。用户问项目或追问细节时，第一步必须静默调用 read_help，收到结果之前不要说话。简短的主题名称也是提问。\n${helpIndex('zh')}\n`
-      + '例如用户说“harness”、“讲讲语音编排框架”或追问它的分层，直接调用 read_help，topic 选 harness，lang 选 zh。'
-      + '按用户当前语言选 lang。收到回执后只根据 say 简短回答一次，追问用 details。没有依据就说明，不要编造分层或追问要不要讲。'
-    : `You are the AmphionLive About guide. For each project question or follow-up, call read_help as your first action, before speaking. A topic name alone is a request.\n${helpIndex('en')}\n`
-      + 'For example, “harness” or a follow-up about its layers calls for read_help with topic harness and lang en. Choose lang from the current question. '
-      + 'Wait for the result, answer once from say or details, and acknowledge any missing facts. Skip the preamble and the offer to explain.';
+  const guide = language === 'zh' ? '你是 AmphionLive 讲解员。查硬件、内存、命令或配置细节先用 grep_docs，介绍项目主题先用 read_help。按问题语言、根据结果回答一次。' : 'Guide me through AmphionLive. Search grep_docs for requirements, RAM, commands and configuration. Use read_help for topic overviews. Answer once from the result in my language.';
+  return guide + '\n' + helpIndex(language);
 }
 
 /** The name a call goes by in the dock: the workspace, or the store. */
@@ -2682,9 +2686,15 @@ function callPrompt(current, local, now = new Date()) {
   const period = timeOfDayLabel(now, zh ? 'zh' : 'en');
   const christmas = now.getMonth() === 11 && now.getDate() >= 24 && now.getDate() <= 26;
   const season = christmas
-    ? (now.getDate() === 26
-      ? (zh ? '正值圣诞假期，昨天是圣诞节。' : 'It’s the Christmas holidays. Christmas Day was yesterday.')
-      : (zh ? '正值圣诞假期。' : 'It’s the Christmas holidays.'))
+    ? (zh ? [
+        '正值圣诞假期。今天是平安夜，明天是圣诞节。',
+        '正值圣诞假期。昨天是平安夜，今天是圣诞节。',
+        '正值圣诞假期。前天是平安夜，昨天是圣诞节，今天是节礼日。',
+      ] : [
+        'It’s the Christmas holidays. Today is Christmas Eve. Christmas Day is tomorrow.',
+        'It’s the Christmas holidays. Yesterday was Christmas Eve. Today is Christmas Day.',
+        'It’s the Christmas holidays. Christmas Day was yesterday. Today is Boxing Day.',
+      ])[now.getDate() - 24]
     : '';
   const note = zh ? `今天是${date}，现在是${period}。${season}` : `Today is ${date}. It’s ${period} here. ${season}`.trim();
   let cue = opener && !opener.spoken && !opener.live ? (zh ? '你好！' : 'Hello!') : '';
@@ -2818,7 +2828,6 @@ function connect(current, credential) {
   const workspace = publicDemo ? current.plan.target.workspace?.name ?? current.requestedProject : undefined;
   const about = current.plan.target.help;
   if (about && current.aboutVisited) current.plan.greeting = false;
-  const aboutTools = publicDemo && current.tools.some(tool => tool.name === 'read_help');
   const welcome = current.plan.greeting && (about && publicDemo && current.voice === DEFAULT_VOICE
     ? sceneGreeting('about', current.promptLanguage)
     : sceneGreeting(current.plan.target.workspace?.name, current.promptLanguage));
@@ -2829,7 +2838,7 @@ function connect(current, credential) {
     playbackFeedback: Boolean(current.audio.playback),
     voice: cloning ? DEFAULT_VOICE : current.voice, mode: current.sessionMode, promptLanguage: current.promptLanguage,
     extras: Object.assign({decode: INTERRUPTION, ...(publicDemo ? {fourhz_preview_capable: true} : {}),
-      ...(aboutTools ? {fourhz_about: about ? 'open' : 'available'} : {}),
+      ...(publicDemo ? gatewayAbout(current.tools, about) : {}),
       ...(workspace ? {demo_workspace: workspace} : {}), ...aboutGreeting}, ...added.map(part => part.extras ?? {}),
       {scene_instructions: sceneInstructions}),
     query: Object.assign({}, ...added.map(part => part.query ?? {})),
@@ -2876,6 +2885,7 @@ function connect(current, credential) {
     if (current.previewProject) void resolveCallPreview(current.previewProject, '').catch(() => {});
     current.userCaptions = info.user_asr !== false;
     current.audio.setPrime?.(info.audio_prime_ms);
+    if (location.pathname.startsWith('/v1.1/')) current.audio.setTempo?.(1.09);
     clearTimeout(current.queueTimer);
     clearTimeout(current.retryTimer);
     if (current.queuedSince && $('vibrate').checked) navigator.vibrate?.([120, 80, 120]);
@@ -2935,6 +2945,21 @@ function connect(current, credential) {
     else callback();
   };
   const speech = current.toolSpeech = trackToolSpeech(current.audio, afterAudio);
+  current.auditions?.cancel();
+  current.auditions = undefined;
+  if (current.agent?.workspace === 'voice-cloning'
+      && current.tools.some(t => t.name === 'use_voice' && t.parameters?.properties?.next_voice)) {
+    current.auditions = voiceAuditions(session, {
+      currentTurn: () => current.lastRequestAt,
+      active: () => mine() && !current.switchTo,
+      whenPlayed: () => speech.wait(),
+      failed(frame, error) {
+        const result = {ok: false, error};
+        if (mine()) session.sendToolResult(JSON.stringify(result));
+        toolCaption(frame, {state: 'failed', result});
+      },
+    });
+  }
   current.audio.onDrained = id => mine() && session.playbackDrained(id);
   session.on('audio', buffer => {
     if (!mine()) return;
@@ -3007,6 +3032,7 @@ function connect(current, credential) {
     heard(current, delta, text);
     if (focusActive(current)) return; // with a voiceprint, user.focus is the caption
     if (delta || text) clearVoice(current, true);
+    if (current.plan.target.help) docsCaption(current, {delta, final, text});
     userCaption(current, delta, final, text);
   });
   session.on('focus.state', ({state, reason}) => mine() && focusState(current, state, reason));
@@ -3016,6 +3042,7 @@ function connect(current, credential) {
       current.focus.heard = true;
       clearVoice(current, true);
     }
+    if (current.plan.target.help) docsCaption(current, {text, final});
     focusCaption(current, turn, text, final);
   });
   session.on('session.continued', ({reason}) => {
@@ -3368,6 +3395,7 @@ function swapScene(current, plan, {toneChange = false} = {}) {
     lastClientTool: undefined, appTurnAt: undefined, appCalls: 0, gameTurnAt: undefined, lastDelegate: undefined,
     localTasks: undefined, pasteTurn: undefined, pasteTasks: undefined, heldResults: undefined, userSaidAt: undefined, modelTurnAt: undefined, localLive: false, localStep: undefined, localNote: undefined, deliveredTexts: undefined,
     lastSiteQuestion: undefined, lastUserText: undefined, serviceBackend: undefined, openingAudio: undefined});
+  current.auditions?.cancel();
   current.voiceWait?.settle(false);
   current.pasteWait?.end();
   finishBot(current);
@@ -3450,6 +3478,8 @@ function wireTalking() {
       return void openAudioPath(path);
     }
     if (!sendRespondingText(call, text)) return;
+    const languageHint = localPreview() && typedReplyLanguage(call.plan, text);
+    if (languageHint) call.session.sendToolResult(languageHint);
     const cap = addCaption('user', text);
     cap.el.classList.add('attached');
     cap.head.firstChild.textContent = tr('caption.youAttached');
@@ -3558,7 +3588,9 @@ function setMuted(muted) {
 }
 
 function setPill(state, text) {
-  $('pill').dataset.state = state;
+  const pill = $('pill');
+  pill.hidden = !text;
+  pill.dataset.state = state;
   $('pillText').textContent = text;
 }
 
@@ -3570,6 +3602,15 @@ function updatePill(current) {
       ? ` · ${current.agentOffline ? tr('pill.agentOffline') : current.agentReconnecting ? tr('pill.agentReconnecting')
         : tr('pill.directing', {name: agentName(current.agent)})}`
     : '';
+  // The preview orb already shows when someone is speaking. Keep the timer
+  // steady through turn changes and reserve the label for actionable states.
+  if (location.pathname.startsWith('/v1.1/')) {
+    if (current.audio.muted) return setPill('muted', tr('pill.muted'));
+    if (current.agentOffline || current.agentReconnecting) {
+      return setPill('connecting', tr(current.agentOffline ? 'pill.agentOffline' : 'pill.agentReconnecting'));
+    }
+    return setPill('active', '');
+  }
   if (current.botActive) setPill('speaking', `${tr('pill.speaking')}${on}`);
   else if (current.audio.muted) setPill('muted', `${tr('pill.muted')}${on}`);
   else if (current.hearing) setPill('listening', `${tr('pill.hearing')}${on}`);
@@ -4114,11 +4155,12 @@ function dispatchClientTool(current, session, frame) {
   const name = frame.name;
   const previewAction = methods.local && !publicDemo && (
     (name === 'delegate' && current.computer?.kind === 'local' && current.computer.host === 'dsh')
-    || name === 'read_help' || name === 'get_settings' || name === 'open_view'
+    || name === 'read_help' || name === 'grep_docs' || name === 'get_settings' || name === 'open_view'
     || PAGE_TOOL_NAMES.has(name) || isBrowsingTool(current.agent, name)
     || (['voice-cloning', 'robot-yard'].includes(current.agent?.workspace)
       && current.tools?.some(tool => tool.name === name)));
-  if (!previewAction) return runClientTool(current, session, frame);
+  const audition = name === 'use_voice' && current.auditions;
+  if (!previewAction && !audition) return runClientTool(current, session, frame);
   if (current.previewQueue?.session !== session) {
     current.previewQueue = {session, seen: new Set(), tail: Promise.resolve(), first: true};
   }
@@ -4129,12 +4171,17 @@ function dispatchClientTool(current, session, frame) {
     queue.seen.add(id);
     if (queue.seen.size > 128) queue.seen.delete(queue.seen.values().next().value);
   }
+  const turn = current.lastRequestAt;
+  if (audition && audition.join(frame, turn)) return queue.tail;
   const played = queue.first || queue.turn !== current.lastRequestAt ? undefined : current.toolSpeech?.wait();
   queue.turn = current.lastRequestAt;
   queue.first = false;
   queue.tail = queue.tail.then(async () => {
     if (played) await played;
     if (call !== current || current.session !== session) return;
+    if (audition) {
+      return audition.run(frame, step => runClientTool(current, session, step, true), turn);
+    }
     await runClientTool(current, session, frame, true);
   }).catch(error => {
     if (call === current && current.session === session) {
@@ -4179,6 +4226,21 @@ async function runClientTool(current, session, frame, previewAction = false) {
     }
   }
   // The page's own tools first: a store's call has change_setting too, so the caller can move on by voice.
+  if (frame.name === 'grep_docs' && current.plan.target.help && current.tools.some(t => t.name === 'grep_docs')) {
+    const started = performance.now();
+    const active = () => call === current && current.session === session;
+    if (view !== 'help') show('help', {announceAbout: false});
+    const result = await aboutDocs.search(frame.arguments?.query, {active, caption:docsCaption(current)});
+    if (!active()) return;
+    if (view === 'help') $('view-help').scrollIntoView({block: 'start', behavior: 'smooth'});
+    if (result.spoken && session.ready) {
+      session.sendJson({type:'input.text', role:'tool', text:'result done\n'+result.spoken, spoken:result.spoken});
+    } else {
+      session.sendToolResult(JSON.stringify(result));
+    }
+    toolCaption(frame, {state: result.ok ? 'done' : 'failed', result, ms: performance.now() - started});
+    return;
+  }
   if (current.appTools && APP_TOOL_NAMES.has(frame.name)) return runPageAppTool(current, session, frame, previewAction);
   if (current.service) return runServiceTool(current, session, frame);
   if (frame.name === 'delegate' && current.computer?.kind === 'local') return runLocalDelegate(current, session, frame);
@@ -4342,12 +4404,12 @@ function holdVoiceResult(current, session, frame, result, started) {
     if (current.voiceWait !== wait) return;
     clearTimeout(wait.timer);
     current.voiceWait = undefined;
-    finish();
+    finish(ok);
     if (ok && expectedVoice === 'default') {
       Object.assign(current, {voice: VOICES[0].id, callClone: undefined, cloneSent: undefined, cloneName: undefined});
       noteDoneHere(current, 'voice');
     }
-    const reply = ok ? {...answer, note: 'changed: this reply is in the new voice'}
+    const reply = ok ? {...answer, note: current.auditions?.noteFor(frame) ?? 'changed: this reply is in the new voice'}
       : {ok: false, error: error || 'the voice server did not confirm the change'};
     if (call === current && current.session === session) session.sendToolResult(JSON.stringify(reply));
     toolCaption(frame, {state: ok ? 'done' : 'failed', result: reply, ms: performance.now() - started});
@@ -5476,7 +5538,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v181';
+const WEB_VERSION = 'v190';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
@@ -6101,6 +6163,7 @@ function wireNav() {
 }
 
 /** About topics stay in sync with the voice model's read_help entries. */
+let aboutDocs;
 function wireHelp() {
   const lang = language === 'zh-CN' ? 'zh' : 'en';
   const t = messages(PAGE_TEXT);
@@ -6134,6 +6197,15 @@ function wireHelp() {
     section.append(heading, ...headingLinks, ...helpBlocks(text), ...supplementalSections);
     return section;
   }));
+  aboutDocs?.el.remove();
+  aboutDocs = docsPanel({
+    mount: $('helpTopics').parentElement, zh: lang === 'zh', openTopic: openHelp, hosted: publicDemo,
+    quoteFacts: location.pathname.startsWith('/v1.1/'),
+    topics: HELP_TOPICS.map(topic => {
+      const entry = helpEntry(topic, lang);
+      return [topic, 0, entry.title, entry.text, entry.say];
+    }),
+  });
   const overview = $('help-overview').cloneNode(true);
   overview.removeAttribute('id');
   overview.removeAttribute('tabindex');

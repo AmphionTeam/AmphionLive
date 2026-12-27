@@ -170,6 +170,11 @@ export class AudioIO {
     this.ringsUntil = Math.max(this.ringsUntil ?? 0, performance.now() + seconds * 1000);
   }
 
+  /** Target tempo for synthesized replies. The worklet protects pitch and stream headroom. */
+  setTempo(rate) {
+    this.playback?.port.postMessage({type: 'tempo', rate});
+  }
+
   /** How much speech to buffer before playing (never more than the player's default). */
   setPrime(ms) {
     if (Number.isFinite(ms) && ms > 0) this.playback?.port.postMessage({type: 'prime', ms});

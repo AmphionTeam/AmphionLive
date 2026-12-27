@@ -1,3 +1,4 @@
+import {docsTool} from '../harness/hosts/web/help-docs.js';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {toneById} from '../harness/hosts/web/tone-modes.js';
@@ -24,7 +25,7 @@ function planFor(target, mode, language, appToolsOn = true, methods = {}, public
     workspaceRunsTools: scene => game(scene?.workspace),
     demoSessionTools: scene => sceneTool(scene.workspace) ? [tool(sceneTool(scene.workspace))] : [],
     demoVoiceInstructions: scene => ['Scene ' + scene.workspace],
-    appSessionTools, appToolChoices: () => ({voices: ['default'], scenes: ['plain'], settingsLocked: publicDemo}),
+    docsTool, appSessionTools, appToolChoices: () => ({voices: ['default'], scenes: ['plain'], settingsLocked: publicDemo}),
     helpContext: () => 'Use read_help for app questions.', SERVICE_WITHOUT_TOOLS, SERVING_NAME_RULE, SUBMITTED_TEXT_RULE,
   });
   return build(target);
@@ -55,6 +56,7 @@ it.each(['en', 'zh'])('uses the delegation prompt with either route, without del
     expect(system.split('Saved memories:')[0]).not.toContain('delegate');
     const names = render(off).tools.map(schema => schema.name);
     expect(names).not.toContain('delegate');
+    expect(names.includes('grep_docs')).toBe(Boolean(target.help));
     expect(render(on).tools.map(schema => schema.name)).toContain('delegate');
     if (target.kind === 'demo') expect(names).toContain(sceneTool(name));
     if (target.help) expect(off.memories).toContain('Use read_help for app questions.');
@@ -119,7 +121,7 @@ it.each(['en', 'zh'])('starts the FourHz About scene with help tools and a conne
   expect(plan.computer).toBeUndefined();
   expect(plan.greeting).toBe(true);
   expect(plan.memories).toContain('Use read_help for app questions.');
-  expect(render(plan).tools.map(schema => schema.name)).toEqual(['read_help']);
+  expect(render(plan).tools.map(schema => schema.name)).toEqual(['grep_docs', 'read_help']);
 });
 
 it('selects the About preview before opening a call on the About page', () => {

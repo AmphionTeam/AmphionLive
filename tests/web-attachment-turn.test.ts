@@ -7,18 +7,23 @@ const app = readFileSync(new URL('../harness/hosts/web/app.js', import.meta.url)
 const submitStart = app.indexOf("  $('textForm').addEventListener('submit'");
 const submit = app.slice(submitStart, app.indexOf('\n  });', submitStart) + '\n  });'.length);
 const openingAudio = app.slice(app.indexOf('function sendCallAudio('), app.indexOf('function wireAudio('));
-function page(computer = false) {
+const tones = readFileSync(new URL('../harness/hosts/web/tone-modes.js', import.meta.url), 'utf8');
+const languageStart = tones.indexOf('function typedReplyLanguage(');
+const language = tones.slice(languageStart, tones.indexOf('\n}', languageStart) + 2);
+function page(computer = false, preview = false) {
   const userTexts: Array<{text: string; note: boolean}> = [];
   const sendText = vi.fn((text: string, options?: {respond?: boolean}) => {
     userTexts.push({text, note: options?.respond === false});
     return true;
   });
-  const call = {session: {ready: true, sendText, userTexts}, computer, replyOpen: false, hearing: false};
+  const sendToolResult = vi.fn();
+  const plan = {target: {kind: 'plain'}, tone: {id: 'storyteller'}, promptLanguage: 'en'};
+  const call = {plan, session: {ready: true, sendText, userTexts, sendToolResult}, computer, replyOpen: false, hearing: false};
   const labels: Array<{textContent: string}> = [];
   const input = {value: ''};
   const form = new EventTarget();
   const openAudioPath = vi.fn();
-  const state = {call, Date,
+  const state = {call, Date, localPreview: () => preview,
     $: (id: string) => id === 'text' ? input : form, tr: (key: string) => key, toast: vi.fn(), openAudioPath,
     audioPath: (text: string) => /\.wav$/.test(text) ? {path: text, name: text.split('/').pop()} : undefined,
     addCaption: () => {
@@ -26,7 +31,7 @@ function page(computer = false) {
       labels.push(label);
       return {head: {firstChild: label}, el: {classList: {add: vi.fn()}}};
     }};
-  runInNewContext(openingAudio + '\n' + submit, state);
+  runInNewContext(language + '\n' + openingAudio + '\n' + submit, state);
   return {call, labels, sendText, openAudioPath, input, paste: (text: string) => {
     input.value = text;
     form.dispatchEvent(new Event('submit'));
@@ -67,4 +72,17 @@ it('passes a complete multi-paragraph paste to the model and keeps the original 
     expect(p.sendText.mock.calls).toEqual([[text]]);
     expect(p.call.session.userTexts.at(-1)).toEqual({text, note: false});
   }
+});
+
+it.each([false, true])('keeps the typed turn intact when a language hint follows (local preview: %s)', preview => {
+  const p = page(false, preview);
+  const line = '讲个睡前故事，主角是一朵第一次看见雪的云。';
+  const {userTexts, sendToolResult} = p.call.session;
+  p.paste(line);
+  expect(userTexts).toEqual([{text: line, note: false}]);
+  expect(sendToolResult).toHaveBeenCalledTimes(preview ? 1 : 0);
+  if (preview) expect(p.sendText.mock.invocationCallOrder[0]).toBeLessThan(sendToolResult.mock.invocationCallOrder[0]);
+  p.paste(line.repeat(15));
+  expect(sendToolResult).toHaveBeenCalledTimes(preview ? 1 : 0);
+  expect(userTexts.at(-1)?.text).toBe(line.repeat(15));
 });

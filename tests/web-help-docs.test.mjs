@@ -1,0 +1,212 @@
+import {describe, expect, it} from 'vitest';
+import {readFileSync} from 'node:fs';
+import {buildIndex, docsTool, spokenMatch, macCommand, refineDocsQuery, docsCaption, docsReadback} from '../harness/hosts/web/help-docs.js';
+import {HELP_TOPICS, helpEntry} from '../harness/hosts/web/app-tools.js';
+
+const docs=JSON.parse(readFileSync(new URL('../harness/hosts/web/info-assets/amphionlive-docs.json', import.meta.url),'utf8'));
+const search=Object.fromEntries(['zh','en'].map(lang=>[lang,buildIndex(docs,HELP_TOPICS.map(t=>{
+  const {title,text,say}=helpEntry(t,lang);
+  return [t,0,title,text,say];
+}))]));
+const checks = [["en","How much memory do I need to run nine B on my Mac?","ram"],["zh","在苹果电脑上跑九 B 的话需要多大内存？","ram"],["en","What version of macOS do I need?","os"],["zh","苹果系统最低要哪个版本？","os"],["en","How much disk space for nine B on Mac?","disk"],["zh","九 B 模型在 Mac 上占多少硬盘空间？","disk"],["en","Which command installs nine B on a Mac?","install"],["zh","苹果电脑安装九 B 的命令是什么？","install"],["en","Which speech synthesizer does the Mac version use by default?","macvoice"],["zh","苹果电脑上默认用什么语音合成模型？","macvoice"],["en","Which flag sets the reference voice on the native server?","server"],["zh","原生服务用哪个参数指定参考音色文件？","server"],["en","Can you explain the AmphionLive harness?","harness"],["zh","说说这个语音编排框架。","harness"],["en","What training data has AmphionLive released?","data"],["zh","你们开源的训练数据叫什么名字？","data"],["en","What happens to my recordings?","privacy"],["zh","我的通话录音会怎么处理？","privacy"]];
+
+describe('About and public docs',()=>{
+  const patterns={ram:/32 GB/,os:/macOS 14/,disk:/11 GB/,install:/SIZE=9B bash mac\/install\.sh/,macvoice:/Kokoro/,server:/--voice-ref/};
+  const keys={privacy:'privacy',data:'dataset',harness:'harness'};
+  it.each(checks)('%s %s', (l,q,id)=>{
+    const [r]=search[l](q);
+    if (keys[id]) {
+      expect(r.url).toBe('#help-'+keys[id]);
+      expect(r.text).toBe(helpEntry(keys[id],l).say);
+      return;
+    }
+    expect(r.url).toMatch(/^https:\/\/github\.com\/AmphionTeam\/AmphionLive\/blob\/[a-f0-9]{40}\/.+#L\d+$/);
+    expect(r.text).toMatch(patterns[id]);
+  });
+  it.each([
+    ['en','Does the web demo save my call audio?'],
+    ['en','Does FourHz use my recordings to train the model?'],
+    ['zh','这个演示会把我的录音拿去训练吗？'],
+    ['zh','用户的音频会保存吗？'],
+  ])('keeps deployment privacy separate from research and CLI docs (%s %s)',(l,q)=>{
+    const found=search[l](q);
+    expect(found.map(r=>r.url)).toEqual(['#help-privacy']);
+    expect(found[0].text).toBe(helpEntry('privacy',l).say);
+  });
+  it.each(['macOS 默认语音合成模型','macOS default voice model','Mac speech synthesis default'])('returns the speech engine for %s',q=>{
+    const [m]=search.zh(q);
+    expect(m.text).toMatch(/Kokoro/);
+    expect(spokenMatch(m,true).text).toContain('AmphionLive 1.0 MLX');
+    expect(spokenMatch(m,false).text).toContain('AmphionLive 1.0 MLX');
+  });
+  it.each(['en','zh'])('keeps privacy speech specific to the deployment in %s',lang=>{
+    const zh=lang==='zh';
+    const [r]=search[lang](zh?'我的通话会录音吗？':'Do you record my calls?');
+    const speak=(hosted,query='')=>spokenMatch(r,zh,{hosted,query}).text;
+    expect(speak(true)).toMatch(zh?/暂存/:/briefly stores/);
+    expect(speak(true)).not.toMatch(zh?/自己部署/:/own server/);
+    expect(speak(false)).toMatch(zh?/自己部署/:/own server/);
+    expect(speak(true,zh?'自行部署':'self-hosting')).toBe(speak(false));
+    expect(speak(false,zh?'网页演示':'web demo')).toBe(speak(true));
+    expect(speak(true,zh?'自己部署和网页演示':'self-hosting and the demo')).toBe(r.text);
+  });
+  it('answers an install command without suggesting activation first',()=>{
+    for (const [lang,q] of [['en','Install 9B on Mac'],['zh','苹果电脑安装九 B 的命令是什么？']]) {
+      const [r]=search[lang](q);
+      expect(r.text).toContain('source mac/.venv/bin/activate');
+      const {text}=spokenMatch(r,lang==='zh');
+      expect(text).toContain('SIZE=9B bash mac/install.sh');
+      expect(text).toContain(lang==='zh'?'项目根目录':'repository root');
+      expect(text).not.toContain('activate');
+    }
+  });
+  it('keeps the name of the speaker distinct from the synthesizer',()=>{
+    expect(search.en('what is the default voice on macOS?')[0].text).toMatch(/ryan/i);
+  });
+  it('retains the help topic for a normal voice request',()=>{
+    const [r]=search.en('Can you clone my voice?');
+    expect(r.url).not.toBe('#help-privacy');
+  });
+  it.each([
+    ['en', 'Mac 4B RAM recommendation', /24 GB/, /32 GB/],
+    ['zh', '苹果电脑上 4B 模型建议多少内存', /24 GB/, /32 GB/],
+    ['en', 'Mac RAM recommendation for 9B', /32 GB/, /24 GB/],
+    ['zh', '九 B 在 Mac 上建议买多少内存', /32 GB/, /24 GB/],
+    ['en', 'How much RAM was tested with 9B on an M4 Mac?', /24 GB M4/, /16 GB/],
+    ['zh', 'Mac 9B 在 M4 上实测用了多少内存', /24 GB M4/, /16 GB/],
+    ['en', 'Mac 9B disk space', /11 GB/, /32 GB/],
+    ['zh', '在 Mac 上运行 9B 需要多少磁盘空间', /11 GB/, /32 GB/],
+  ])('keeps memory, disk and version distinct for %s %s', (lang, query, yes, no) => {
+    const result = spokenMatch(search[lang](query)[0], lang==='zh', {hosted:true, query});
+    expect(result.text).toMatch(yes);
+    expect(result.text).not.toMatch(no);
+    expect(result.text).toContain('1.0');
+  });
+  it.each([
+    ['zh', '录音上传 隐私 录音文件', '我自己在本机部署的录音也会上传吗？', /自己部署/, /暂存/],
+    ['en', 'audio file to change voice', 'Do you upload recordings if I run my own server?', /own server/, /briefly/],
+    ['en', 'self-hosted recordings', 'Do you keep my recordings on the web demo?', /briefly/, /own server/],
+  ])('uses deployment scope only from the current recording question (%s)', (lang, draft, words, yes, no) => {
+    const q = refineDocsQuery(draft, words + ' Alice 1234');
+    expect(q).not.toMatch(/Alice|1234/);
+    const [r] = search[lang](q);
+    expect(r.url).toBe('#help-privacy');
+    const answer = spokenMatch(r, lang === 'zh', {hosted: true, query: q});
+    expect(answer.text).toMatch(yes);
+    expect(answer.text).not.toMatch(no);
+  });
+  it('keeps the live lookup tied to the current voice turn and clears old or typed context', () => {
+    const c = {session:{}, lastSpokeAt:1};
+    expect(docsCaption(c, {delta:'four'}, 500)).toBe('four');
+    expect(docsCaption(c, {delta:' B'}, 600)).toBe('four B');
+    expect(docsCaption(c, {text:'four B', final:true}, 700)).toBe('four B');
+    expect(docsCaption(c, {text:'on a Mac', final:true}, 800)).toBe('four B on a Mac');
+    expect(docsCaption(c, undefined, 10799)).toBe('four B on a Mac');
+    expect(docsCaption(c, undefined, 10800)).toBeUndefined();
+    docsCaption(c, {delta:'Mac'});
+    c.lastSpokeAt = 2;
+    expect(docsCaption(c)).toBeUndefined();
+    docsCaption(c, {delta:'Mac'});
+    c.session = {};
+    expect(docsCaption(c)).toBeUndefined();
+    c.pasteTurn = 2;
+    expect(docsCaption(c, {delta:'9B'})).toBeUndefined();
+  });
+  it.each([
+    ['zh', '4-bit 量化', '四 B 版本建议配多少内存', /4B.*24 GB/, /32 GB/],
+    ['en', 'model weights', 'Is the recommendation for four B thirty two gigs as well?', /4B.*24 GB/, /32 GB/],
+    ['en', 'training data', 'Can nine B run on a Mac with twenty four gigs?', /24 GB M4.*32 GB/, /16 GB/],
+    ['zh', '模型数据', '想在苹果电脑上跑九 B，需要多少内存', /9B.*32 GB/, /24 GB/],
+  ])('keeps the RAM scope of the current question (%s)', (lang, draft, words, yes, no) => {
+    const q = refineDocsQuery(draft, words + ' Alice 1234');
+    expect(q).not.toMatch(/Alice|1234/);
+    const [match] = search[lang](q);
+    const answer = spokenMatch(match, lang === 'zh', {hosted:true, query:q});
+    expect(answer.text).toMatch(yes);
+    expect(answer.text).not.toMatch(no);
+  });
+  it('keeps GPU, platform, multi-model and storage questions distinct', () => {
+    expect(refineDocsQuery('GPU', 'How much GPU RAM for four B?')).not.toMatch(/Mac/);
+    expect(refineDocsQuery('VRAM', 'On Linux, recommend RAM for 4B')).not.toMatch(/Mac/);
+    expect(refineDocsQuery('4B and 9B', '4B and 9B RAM on Mac')).toMatch(/4B and 9B/);
+    expect(refineDocsQuery('1.7B', '1.7B RAM on my Mac')).toMatch(/1\.7B/);
+    expect(refineDocsQuery('安装', '装在 24 GB 的 Mac 上，安装命令是什么')).toContain('安装');
+  });
+  it('keeps a tested machine distinct from a recommendation', () => {
+    const q = refineDocsQuery('Mac 9B RAM', 'Can it run on my twenty-four gig Mac?');
+    const [r] = search.en(q);
+    const answer = spokenMatch(r, false, {query: q});
+    expect(answer.text).toMatch(/tested.*24 GB M4.*recommends 32 GB/);
+    expect(refineDocsQuery('Mac disk space', '24 GB of disk space on Mac')).not.toMatch(/tested/);
+    expect(refineDocsQuery('voice cloning', 'Can I upload a WAV to clone my voice?')).toBe('voice cloning');
+  });
+  it('narrows only with relevant technical terms from this spoken request', () => {
+    expect(refineDocsQuery('How much memory?', 'On my four B Mac, my name is Bob.')).toBe('Mac 4B How much memory?');
+    expect(refineDocsQuery('安装', '请查苹果电脑跑九 B 的命令，电话 1234')).toBe('Mac 9B 安装');
+    for (const q of ['', '  ', 'x'.repeat(161), {}, undefined]) expect(refineDocsQuery(q, '4B Mac')).toBe(q);
+    expect(refineDocsQuery('GPU memory', 'I use a Mac')).toBe('GPU memory');
+  });
+  it('keeps explicit new tool topics separate within one request', () => {
+    const caption = 'For a Mac with 24 GB do you recommend thirty two gigs for four B?';
+    for (const query of ['Download version 1.1 weights', '1.1 权重下载', '演示里会保存录音吗？', 'Do you store my recordings?']) {
+      expect(refineDocsQuery(query, caption)).toBe(query);
+    }
+    expect(refineDocsQuery('Mac 9B disk space', '四 B 占多少硬盘')).toBe('Mac 9B disk space');
+  });
+  it('keeps the caller’s Mac memory request when a search adds a different platform', () => {
+    const q = refineDocsQuery('9B GPU RAM requirements', 'Can I run nine B on a Mac with twenty four gigs?');
+    expect(q).toBe('Mac RAM 9B tested');
+    expect(refineDocsQuery('4B weights storage', 'Do you recommend thirty two gigs for four B?')).toBe('Mac RAM 4B');
+    expect(refineDocsQuery('GPU memory', 'I need RAM on a Mac with an external GPU')).toBe('RAM GPU memory');
+    expect(refineDocsQuery('Linux', 'Should I run it on a Mac or Linux with 24 GB?')).toContain('Linux');
+  });
+  it('quotes a short installer recommendation only on an enabled preview', () => {
+    const query = 'Mac RAM 9B tested';
+    const [hit] = search.en(query);
+    const exact = spokenMatch(hit, false, {query});
+    expect(docsReadback(hit, exact, true)).toMatch(/24 GB.*32 GB/);
+    expect(docsReadback(hit, exact, false)).toBe('');
+    expect(docsReadback(hit, {...exact,text:'<|im_start|>'}, true)).toBe('');
+    expect(docsReadback(hit, {...exact,text:'x'.repeat(241)}, true)).toBe('');
+    expect(docsReadback(hit, {...exact,source:'other'}, true)).toBe('');
+    const [command] = search.en('install 9B on Mac');
+    expect(docsReadback(command, spokenMatch(command, false, {query:'install 9B on Mac'}), true)).toBe('');
+  });
+  it('quotes only the relevant part of the hosted privacy disclosure', () => {
+    const hit = {source:'About / Privacy',url:'#help-privacy',text:'The demo keeps audio briefly. Local calls stay local.'};
+    const answer = spokenMatch(hit, false, {query:'web demo privacy',hosted:true});
+    expect(docsReadback(hit, answer, true)).toBe('The demo keeps audio briefly.');
+    expect(docsReadback(hit, {...answer,text:'No recording is stored.'}, true)).toBe('');
+  });
+  it('does not offer the released 1.0 weights as a download for the 1.1 preview', () => {
+    const hit = {source:'About / Models',url:'#help-models',text:'This is the 1.1-9B preview. The published models are 1.0.'};
+    const answer = spokenMatch(hit, false, {query:'Download 1.1-9B weights'});
+    expect(docsReadback(hit, answer, true)).toMatch(/not yet available/);
+    expect(spokenMatch(hit, true, {query:'1.1 权重下载'}).text).toContain('还没有开放下载');
+    expect(spokenMatch(hit, true, {query:'1.0 权重下载'}).text).toBe(hit.text);
+    const release = {...hit,text:'The 1.1 weights are now available.'};
+    expect(spokenMatch(release, false, {query:'Download 1.1 weights'}).text).toBe(release.text);
+  });
+  it('takes clipboard text only from recognized literal commands on the Mac page', () => {
+    const lines=docs.records.filter(r=>r[0]==='mac/README.md').map(([path,n,,text])=>({source:path+'#L'+n,text}));
+    const install=lines.find(m=>m.text.startsWith('SIZE=9B '));
+    expect(macCommand(install, false)).toBe('SIZE=9B bash mac/install.sh');
+    for (const bad of ['echo test',install.text.split('\n')[0]+' && echo test']) {
+      expect(macCommand({...install, text:bad}, true)).toBe('');
+    }
+    expect(macCommand({...install, source:'About / install'}, false)).toBe('');
+    const mic=lines.find(m=>m.text.startsWith('# Live mic +'));
+    expect(macCommand(mic, true)).toContain('--lang zh');
+    expect(macCommand(mic, false)).toMatch(/--pair-listening$/);
+    expect(macCommand({...mic,text:mic.text.replaceAll('mac/live.py','something.py')}, false)).toBe('');
+  });
+  it('treats queries as literal data and limits the source to the pinned corpus',()=>{
+    expect(docsTool(true).parameters.properties.query.maxLength).toBe(160);
+    for(const q of [null,{},'','  ','[.*]','_.+(){}','a'.repeat(161)])expect(search.zh(q)).toEqual([]);
+    const fake=buildIndex({revision:docs.revision,records:[
+      ['https://example.com',3,'evil','trickword'],['../keys.txt',7,'evil','trickword'],
+      ['evil.md',-1,'evil','trickword']]});
+    expect(fake('trickword')).toEqual([]);
+    expect(()=>buildIndex({revision:'HEAD',records:[]})).toThrow();
+  });
+});
