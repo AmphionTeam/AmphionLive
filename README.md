@@ -41,7 +41,7 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 ## News
 
-- **2026-12-26** Welcome to try out our [AmphionLive-1.1-9B live demo](https://amphionlive.github.io/v1.1/). It's still being optimized before open-sourcing, and we're happy to hear your thoughts!
+- **2026-12-26** Welcome to try out our [AmphionLive-1.1-9B live demo](https://amphionlive.github.io/v1.1/). The headline feature is **personality customization**. You can describe how you want the voice agent to respond. We're still optimizing 1.1 before open-sourcing it, and we'd love to hear your feedback!
 
 - **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) (1.7B, 4B, 9B) and [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md) (9B, high concurrency) now offer **first-party support** for AmphionLive-1.0!
 
@@ -239,7 +239,9 @@ Details: [architecture overview](docs/architecture/overview.md).
 
 ## Research built on AmphionLive
 
+- **[Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)** — Serve multiple concurrent AmphionLive 1.0 9B voice calls on a single NVIDIA GPU.
 - **[Embodied Full-Duplex Voice Bridge (`Fast-RUA`)](examples/embodied_fast_rua/README.md)**: Interruptible open-mic 3D robot manipulation pairing AmphionLive-1.0 (`80 ms` delegation and streaming partial-ASR safety stop) with [Fast-RUA](https://github.com/roboterax/Fast-RUA) (`Qwen3.8-27B` + `DFlash2` + `SAM3`) in `LIBERO-PRO`.
+- **[AmphionLive Browser](https://github.com/AmphionTeam/amphionLive-browser)** — A Chrome extension that uses AmphionLive for full-duplex voice conversations and lets you operate the current page by voice.
 
 Built a research project or integration on AmphionLive? Share it as a standalone example in
 `examples/<project>/`. In the same pull request, add a short entry here linking to your example and,
