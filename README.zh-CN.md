@@ -236,8 +236,8 @@ pnpm audio:package          # 为本机构建音频引擎
 ## 基于 AmphionLive 的研究
 
 - **[Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)**：在单张 NVIDIA GPU 上并发处理多路 AmphionLive 1.0 9B 语音通话。
-- **[具身全双工语音操控桥接（`Fast-RUA`）](examples/embodied_fast_rua/README.md)**：将 AmphionLive-1.0（`80 ms` 全双工语音委派与流式局部 ASR 紧急制动）接入 [Fast-RUA](https://github.com/roboterax/Fast-RUA)（`Qwen3.8-27B` + `DFlash2` + `SAM3`），在 `LIBERO-PRO` 中实现可随时语音打断、空中换标与夹持锁爪急停的 3D 机械臂操控。
 - **[AmphionLive Browser](https://github.com/AmphionTeam/amphionLive-browser)**：使用 AmphionLive 进行全双工语音对话的 Chrome 扩展，支持用语音操作当前网页。
+- **[具身全双工语音操控桥接（`Fast-RUA`）](examples/embodied_fast_rua/README.md)**：将 AmphionLive-1.0（`80 ms` 全双工语音委派与流式局部 ASR 紧急制动）接入 [Fast-RUA](https://github.com/roboterax/Fast-RUA)（`Qwen3.8-27B` + `DFlash2` + `SAM3`），在 `LIBERO-PRO` 中实现可随时语音打断、空中换标与夹持锁爪急停的 3D 机械臂操控。
 
 欢迎在 `examples/<project>/` 下分享基于 AmphionLive 的独立研究项目或集成示例。请在同一个 PR 中为本节添加一段简介，附上示例链接和论文链接（如有）。[研究指南](docs/research/README.md)还介绍了如何改进 Harness 和模型。
 

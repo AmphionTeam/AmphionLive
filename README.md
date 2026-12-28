@@ -249,8 +249,8 @@ Details: [architecture overview](docs/architecture/overview.md).
 ## Research built on AmphionLive
 
 - **[Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)** — Serve multiple concurrent AmphionLive 1.0 9B voice calls on a single NVIDIA GPU.
-- **[Embodied Full-Duplex Voice Bridge (`Fast-RUA`)](examples/embodied_fast_rua/README.md)**: Interruptible open-mic 3D robot manipulation pairing AmphionLive-1.0 (`80 ms` delegation and streaming partial-ASR safety stop) with [Fast-RUA](https://github.com/roboterax/Fast-RUA) (`Qwen3.8-27B` + `DFlash2` + `SAM3`) in `LIBERO-PRO`.
 - **[AmphionLive Browser](https://github.com/AmphionTeam/amphionLive-browser)** — A Chrome extension that uses AmphionLive for full-duplex voice conversations and lets you operate the current page by voice.
+- **[Embodied Full-Duplex Voice Bridge (`Fast-RUA`)](examples/embodied_fast_rua/README.md)**: Interruptible open-mic 3D robot manipulation pairing AmphionLive-1.0 (`80 ms` delegation and streaming partial-ASR safety stop) with [Fast-RUA](https://github.com/roboterax/Fast-RUA) (`Qwen3.8-27B` + `DFlash2` + `SAM3`) in `LIBERO-PRO`.
 
 Built a research project or integration on AmphionLive? Share it as a standalone example in
 `examples/<project>/`. In the same pull request, add a short entry here linking to your example and,
