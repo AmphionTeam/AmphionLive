@@ -43,11 +43,12 @@ AmphionLive is an open stack for full-duplex voice agents:
 
 - **2026-12-26** Welcome to try out our [AmphionLive-1.1-9B live demo](https://amphionlive.github.io/v1.1/). The headline feature is **personality customization**. You can describe how you want the voice agent to respond. We're still optimizing 1.1 before open-sourcing it, and we'd love to hear your feedback!
 
+  <details>
+  <summary><b>Click to reveal the AmphionLive-1.1 personality customization demo</b></summary>
 
-https://github.com/user-attachments/assets/62226799-033f-4ec9-a4d9-1e8eb2a4f6d1
+  https://github.com/user-attachments/assets/62226799-033f-4ec9-a4d9-1e8eb2a4f6d1
 
-
-
+  </details>
 
 - **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html) (1.7B, 4B, 9B) and [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md) (9B, high concurrency) now offer **first-party support** for AmphionLive-1.0!
 

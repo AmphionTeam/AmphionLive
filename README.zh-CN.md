@@ -32,7 +32,14 @@ AmphionLive 是一套开源的全双工语音智能体方案：
 
 ## 动态
 
-- **2026-12-26** 欢迎体验 [AmphionLive-1.1-9B 在线演示](https://amphionlive.github.io/v1.1/)。我们会在开源前继续优化，期待听到你的想法！
+- **2026-12-26** 欢迎体验 [AmphionLive-1.1-9B 在线演示](https://amphionlive.github.io/v1.1/)。1.1 的主要新功能是**自定义个性**。你可以用自己的话描述希望语音智能体怎样回应。我们会在开源前继续优化，期待听到你的想法！
+
+  <details>
+  <summary><b>点击展开 AmphionLive-1.1 个性自定义演示</b></summary>
+
+  https://github.com/user-attachments/assets/62226799-033f-4ec9-a4d9-1e8eb2a4f6d1
+
+  </details>
 
 - **2026-12-24** 🚀 [SGLang-Omni](https://sgl-project.github.io/sglang-omni/cookbook/amphionlive.html)（1.7B、4B、9B）和 [Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)（9B，高并发）现已**原生支持** AmphionLive-1.0！
 
@@ -228,7 +235,9 @@ pnpm audio:package          # 为本机构建音频引擎
 
 ## 基于 AmphionLive 的研究
 
+- **[Trio Engine](https://github.com/triody-ai/trio-engine/blob/main/docs/cookbook/amphionlive.md)**：在单张 NVIDIA GPU 上并发处理多路 AmphionLive 1.0 9B 语音通话。
 - **[具身全双工语音操控桥接（`Fast-RUA`）](examples/embodied_fast_rua/README.md)**：将 AmphionLive-1.0（`80 ms` 全双工语音委派与流式局部 ASR 紧急制动）接入 [Fast-RUA](https://github.com/roboterax/Fast-RUA)（`Qwen3.8-27B` + `DFlash2` + `SAM3`），在 `LIBERO-PRO` 中实现可随时语音打断、空中换标与夹持锁爪急停的 3D 机械臂操控。
+- **[AmphionLive Browser](https://github.com/AmphionTeam/amphionLive-browser)**：使用 AmphionLive 进行全双工语音对话的 Chrome 扩展，支持用语音操作当前网页。
 
 欢迎在 `examples/<project>/` 下分享基于 AmphionLive 的独立研究项目或集成示例。请在同一个 PR 中为本节添加一段简介，附上示例链接和论文链接（如有）。[研究指南](docs/research/README.md)还介绍了如何改进 Harness 和模型。
 
