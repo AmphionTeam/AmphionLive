@@ -46,7 +46,9 @@ AmphionLive is an open stack for full-duplex voice agents:
   <details>
   <summary><b>Click to reveal the AmphionLive-1.1 personality customization demo</b></summary>
 
-  https://github.com/user-attachments/assets/62226799-033f-4ec9-a4d9-1e8eb2a4f6d1
+  https://github.com/user-attachments/assets/3d60ca6c-ff9b-4d57-869a-0a17636d7c83
+
+
 
   </details>
 
