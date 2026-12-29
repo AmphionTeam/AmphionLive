@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="350" viewBox="0 0 900 350" role="img" aria-labelledby="title desc">
+  <title id="title">Go2 heading during the scripted MuJoCo run</title>
+  <desc id="desc">Turning right lowers the heading. After a brief pause, the new left turn starts at minus 46.2 degrees and ends at plus 42.4 degrees.</desc>
+  <rect width="900" height="350" fill="#fafbfd"/>
+  <g font-family="system-ui,sans-serif" font-size="15" fill="#334155">
+    <text x="26" y="32" font-size="19" font-weight="bold">Go2 heading (degrees)</text>
+    <text x="870" y="32" text-anchor="end">MuJoCo · scripted run</text>
+    <path d="M78 92 H835" stroke="#cbd5e1"/>
+    <text x="64" y="97" text-anchor="end">45°</text>
+    <path d="M78 182 H835" stroke="#cbd5e1"/>
+    <text x="64" y="187" text-anchor="end">0°</text>
+    <path d="M78 272 H835" stroke="#cbd5e1"/>
+    <text x="64" y="277" text-anchor="end">-45°</text>
+    <text x="78" y="310" text-anchor="middle">0</text>
+    <text x="180" y="310" text-anchor="middle">1</text>
+    <text x="282" y="310" text-anchor="middle">2</text>
+    <text x="384" y="310" text-anchor="middle">3</text>
+    <text x="486" y="310" text-anchor="middle">4</text>
+    <text x="588" y="310" text-anchor="middle">5</text>
+    <text x="690" y="310" text-anchor="middle">6</text>
+    <text x="792" y="310" text-anchor="middle">7</text>
+    <text x="458" y="337" text-anchor="middle">Elapsed time (s)</text>
+    <polyline points="78.0,182.0 103.5,182.0 129.0,182.0 129.0,182.0 154.5,198.4 180.0,214.8 205.5,229.2 231.0,243.4 256.5,258.4 282.0,273.2 282.0,273.4 307.5,274.4 333.0,274.4 358.5,274.4 363.6,274.4 384.0,260.0 409.5,243.4 435.0,229.0 460.5,213.6 486.0,199.0 511.5,186.4 537.0,172.6 562.5,159.4 588.0,148.6 613.5,130.4 639.0,116.6 664.5,109.0 690.0,104.8 715.5,102.4 741.0,100.6 766.5,98.8 792.0,97.6 804.2,97.2" stroke="#0369a1" fill="none" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M129.0 75 V182.0" stroke="#64748b" stroke-dasharray="4 4"/>
+    <circle cx="129.0" cy="182.0" r="5" fill="#be4b10"/>
+    <text x="129.0" y="65" font-weight="bold" text-anchor="middle">Turn right</text>
+    <path d="M282.0 75 V273.2" stroke="#64748b" stroke-dasharray="4 4"/>
+    <circle cx="282.0" cy="273.2" r="5" fill="#be4b10"/>
+    <text x="282.0" y="65" font-weight="bold" text-anchor="middle">Pause</text>
+    <path d="M363.6 75 V274.4" stroke="#64748b" stroke-dasharray="4 4"/>
+    <circle cx="363.6" cy="274.4" r="5" fill="#be4b10"/>
+    <text x="363.6" y="65" font-weight="bold" text-anchor="middle">Turn left</text>
+    <path d="M804.2 75 V97.2" stroke="#64748b" stroke-dasharray="4 4"/>
+    <circle cx="804.2" cy="97.2" r="5" fill="#be4b10"/>
+    <text x="804.2" y="65" font-weight="bold" text-anchor="middle">Reached</text>
+  </g>
+</svg>

@@ -1,0 +1,406 @@
+diff --git a/assets/robots/go2/controller.js b/assets/robots/go2/controller.js
+index 0da5ced..044eb02 100644
+--- a/assets/robots/go2/controller.js
++++ b/assets/robots/go2/controller.js
+@@ -0,0 +1,2 @@
++// Modified for the Go2 Amphion simulation integration. See README for upstream revision.
++import { Motion } from '../../../src/go2Motion.js';
+@@ -16 +18 @@ const POLICY_INTEGRAL_GAINS = Object.freeze([2.5, 2.5, 5.0]);
+-const WEB_COMMAND_WATCHDOG_S = 2.0;
++
+@@ -132 +134 @@ export class Go2Controller extends BaseController {
+-    this.lastTwistTime = -Infinity;
++    this.motion = new Motion(this);
+@@ -139,0 +142 @@ export class Go2Controller extends BaseController {
++    this.data = data;
+@@ -178,0 +182 @@ export class Go2Controller extends BaseController {
++    this.motion.enabled = this.motion.api = false;
+@@ -196,2 +200,2 @@ export class Go2Controller extends BaseController {
+-    if (!manual && this.externalControlEnabled &&
+-        this.clock() - this.lastTwistTime > WEB_COMMAND_WATCHDOG_S) this.emergencyStop();
++    if (manual && this.motion.active) this.motion.clear('manual');
++    if (!manual && this.externalControlEnabled) this.motion.update();
+@@ -252,2 +256 @@ export class Go2Controller extends BaseController {
+-    const desired = [velocity.linearX, velocity.linearY, velocity.angularZ]
+-      .map((value, i) => clamp(value, -TWIST_LIMITS[i], TWIST_LIMITS[i]));
++    const desired = [velocity.linearX, velocity.linearY, velocity.angularZ];
+@@ -258,0 +262,4 @@ export class Go2Controller extends BaseController {
++      if (Math.abs(value) > TWIST_LIMITS[i]) {
++        this.policyVelocityIntegral[i] = 0;
++        return value;
++      }
+@@ -323,4 +330,2 @@ export class Go2Controller extends BaseController {
+-    this.twist = { linearX: clamp(values[0], -0.6, 0.6), linearY: clamp(values[1], -0.35, 0.35), angularZ: clamp(values[2], -0.6, 0.6) };
+-    this.lastTwistTime = this.clock();
+-    this.externalControlEnabled = true;
+-    return true;
++    try { this.motion.submit('Move',values,false); return true; }
++    catch { return false; }
+@@ -330 +335,2 @@ export class Go2Controller extends BaseController {
+-    this.twist = { linearX: 0, linearY: 0, angularZ: 0 };
++    this.motion.clear('stopped');
++    this.motion.level = 0;
+diff --git a/src/ControlPanel.js b/src/ControlPanel.js
+index a63dba5..4926037 100644
+--- a/src/ControlPanel.js
++++ b/src/ControlPanel.js
+@@ -0,0 +1,2 @@
++// Modified for the Go2 Amphion simulation integration. See README for upstream revision.
++import { zh, t } from './locale.js';
+@@ -49 +51 @@ export function createControlPanel(backend) {
+-  panel.querySelector('#backend-status').textContent = backend === 'native' ? 'Native viewer' : 'Web WASM';
++  panel.querySelector('#backend-status').textContent = backend === 'native' ? t('Native viewer') : t('Web WASM');
+@@ -63,3 +65,5 @@ export function createControlPanel(backend) {
+-      if (native) panel.querySelector('#backend-status').textContent = `${health?.backend === 'web' ? 'Web' : 'Native'} control panel`;
+-      status.textContent = pending ? 'Loading MoE Rough...' : policy?.loaded ? 'MoE Rough loaded' : 'ONNX unloaded - scripted gait';
+-      connection.textContent = connected ? 'Bridge connected' : 'Bridge disconnected';
++      if (native) panel.querySelector('#backend-status').textContent = zh
++        ? (health?.backend === 'web' ? '网页仿真控制面板' : '原生仿真控制面板')
++        : `${health?.backend === 'web' ? 'Web' : 'Native'} control panel`;
++      status.textContent = pending ? t('Loading MoE Rough...') : policy?.loaded ? t('MoE Rough loaded') : t('ONNX unloaded - scripted gait');
++      connection.textContent = connected ? t('Bridge connected') : t('Bridge disconnected');
+@@ -71 +75 @@ export function createControlPanel(backend) {
+-      connection.textContent = 'Bridge unavailable';
++      connection.textContent = t('Bridge unavailable');
+@@ -83 +87 @@ export function createControlPanel(backend) {
+-    status.textContent = action === 'load' ? 'Loading MoE Rough...' : 'Unloading MoE Rough...';
++    status.textContent = action === 'load' ? t('Loading MoE Rough...') : t('Unloading MoE Rough...');
+diff --git a/src/bootstrap.js b/src/bootstrap.js
+index 9f28429..dfbdbbd 100644
+--- a/src/bootstrap.js
++++ b/src/bootstrap.js
+@@ -0,0 +1,2 @@
++// Modified for the Go2 Amphion simulation integration. See README for upstream revision.
++import { zh, t } from './locale.js';
+@@ -2,0 +5,8 @@ import { createControlPanel } from './ControlPanel.js';
++if (zh) {
++  document.documentElement.lang = 'zh-CN';
++  document.title = '宇树 Go2 仿真 | MuJoCo';
++  const panel = document.querySelector('#control-panel');
++  panel.setAttribute('aria-label', t('Go2 controls'));
++  for (const el of panel.querySelectorAll('button, p, summary, h1')) el.textContent = t(el.textContent);
++}
++
+@@ -14,0 +25,7 @@ if (!ownsPhysics) {
++  const loading = document.createElement('div');
++  if (zh) {
++    loading.setAttribute('role', 'status');
++    loading.textContent = '正在加载 Go2 模型和仿真场景…';
++    loading.style.cssText = 'position:fixed;inset:0;display:grid;place-items:center;background:#f3f5f8;color:#28364a;font:16px system-ui;z-index:1000';
++    document.body.append(loading);
++  }
+@@ -18 +35 @@ if (!ownsPhysics) {
+-    const detail = `Web startup failed: ${error.message ?? error}`;
++    const detail = (zh ? '仿真启动失败　' : 'Web startup failed: ') + (error.message ?? error);
+@@ -24,0 +42,2 @@ if (!ownsPhysics) {
++  } finally {
++    loading.remove();
+diff --git a/src/main.js b/src/main.js
+index cfba9bf..96ae646 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -0,0 +1,3 @@
++// Modified for the Go2 Amphion simulation integration. See README for upstream revision.
++import { Realtime } from './go2Motion.js';
++import { createServices } from './go2UI.js';
+@@ -50 +53 @@ export class MuJoCoDemo {
+-    this.mujoco_time = 0.0;
++    this.rt = null;
+@@ -292,19 +295,5 @@ export class MuJoCoDemo {
+-  async render(timeMS) {
+-    this.controls.update();
+-    if (this.rendering) return;
+-    this.rendering = true;
+-    try {
+-
+-    // Skip physics if model not yet loaded
+-    if (!this.model || !this.data) {
+-      this.renderer.render(this.scene, this.camera);
+-      return;
+-    }
+-
+-    if (!this.params["paused"]) {
+-      let timestep = this.model.opt.timestep;
+-      // Clamp catch-up work without freezing simulation on frames slower than 35 ms.
+-      if (timeMS - this.mujoco_time > 35.0) { this.mujoco_time = timeMS - 35.0; }
+-
+-      // Normal keyboard control mode
+-        while (this.mujoco_time < timeMS) {
++  restartClock() {
++    keyboardController._onBlur();
++    this.rt = null;
++    this.clockData = null;
++  }
+@@ -311,0 +301,15 @@ export class MuJoCoDemo {
++  async advancePhysics() {
++    if (!this.ready || this.stepping || this.params.paused || !this.data || !this.model) return;
++    this.stepping = true;
++    try {
++      const wall = performance.now()/1000;
++      if (this.clockData !== this.data) {
++        this.clockData = this.data;
++        this.rt = new Realtime(this.data.time, wall);
++      }
++      const rt = this.rt;
++      if (!rt.valid) return;
++      const timestep = this.model.opt.timestep;
++      const lag = rt.observe(this.data.time,wall);
++      const steps = Math.min(25, Math.floor(lag/timestep));
++      for (let step=0; rt.valid && step<steps; step++) {
+@@ -344 +348 @@ export class MuJoCoDemo {
+-          if (model !== this.model || data !== this.data) return;
++          if (model !== this.model || data !== this.data || this.rt !== rt || this.params.paused) return;
+@@ -348,2 +351,0 @@ export class MuJoCoDemo {
+-          this.mujoco_time += timestep * 1000.0;
+-        }
+@@ -350,0 +353,32 @@ export class MuJoCoDemo {
++          rt.observe(this.data.time,performance.now()/1000);
++      }
++      if (!rt.valid) {
++        keyboardController._onBlur();
++        keyboardController.emergencyStop();
++        console.warn('realtime_clock_overrun',rt.metrics);
++      }
++    } catch (error) {
++      keyboardController.emergencyStop();
++      this.params.paused = true;
++      window.dispatchEvent(new CustomEvent('mujoco-error', { detail: String(error) }));
++      console.error(error);
++    } finally {
++      this.stepping = false;
++    }
++  }
++
++  async render(timeMS) {
++    this.controls.update();
++    if (this.rendering) return;
++    this.rendering = true;
++    try {
++
++    // Skip physics if model not yet loaded
++    if (!this.ready || !this.model || !this.data) {
++      this.renderer.render(this.scene, this.camera);
++      return;
++    }
++
++    if (!this.params["paused"]) {
++        await this.advancePhysics();
++        if (this.stepping) return;
+@@ -629,0 +664,11 @@ demo.bridge.start();
++window.go2 = createServices(demo);
++if (demo.bridge.disabled && demo.params.robot==='go2') {
++  import('./go2Voice.js').then(({mountVoice})=>mountVoice(demo,window.go2))
++    .catch(error=>console.error('Voice module unavailable',error));
++}
++// Start after scene compilation and first paint. The physics timer also runs between frames.
++requestAnimationFrame(() => requestAnimationFrame(() => {
++  demo.ready = true;
++  const timer = window.setInterval(() => demo.advancePhysics(),4);
++  window.addEventListener('pagehide', () => window.clearInterval(timer), {once:true});
++}));
+@@ -634,0 +680,2 @@ window.mujocoApp = Object.freeze({
++    clock:demo.rt?.metrics ?? null,
++    motion:keyboardController.customController?.motion?.info() ?? null,
+diff --git a/src/mujocoUtils.js b/src/mujocoUtils.js
+index a547a5c..4e3d7b7 100644
+--- a/src/mujocoUtils.js
++++ b/src/mujocoUtils.js
+@@ -0,0 +1,3 @@
++// Modified for the Go2 Amphion simulation integration. See README for upstream revision.
++import { motionUI } from './go2UI.js';
++import { zh, t, displayOptions, jointLabel, sensorText } from './locale.js';
+@@ -69,0 +73,5 @@ export async function setupGUI(parentContext) {
++  if (zh) {
++    parentContext.gui.title(t('Controls'));
++    parentContext.gui.domElement.style.setProperty('--width', 'min(316px, calc(100vw - 24px))');
++    parentContext.gui.domElement.style.setProperty('--font-size', '13px');
++  }
+@@ -139 +147 @@ export async function setupGUI(parentContext) {
+-  const showLoading = (message = 'Loading...') => {
++  const showLoading = (message = t('Loading...')) => {
+@@ -211 +219 @@ export async function setupGUI(parentContext) {
+-    showLoading(`Loading ${robotName}...`);
++    showLoading(zh ? `正在加载仿真场景…` : `Loading ${robotName}...`);
+@@ -256,2 +264,2 @@ export async function setupGUI(parentContext) {
+-    initializedSceneManager.getEnvironmentOptions()
+-  ).name('Environment');
++    displayOptions(initializedSceneManager.getEnvironmentOptions())
++  ).name(t('Environment'));
+@@ -261 +269 @@ export async function setupGUI(parentContext) {
+-    showLoading(`Loading ${parentContext.params.robot}...`);
++    showLoading(zh ? `正在加载仿真场景…` : `Loading ${parentContext.params.robot}...`);
+@@ -284,2 +292,2 @@ export async function setupGUI(parentContext) {
+-    initializedSceneManager.getRobotOptions()
+-  ).name('Robot').onChange((robotName) => {
++    displayOptions(initializedSceneManager.getRobotOptions())
++  ).name(t('Robot')).onChange((robotName) => {
+@@ -320 +328 @@ export async function setupGUI(parentContext) {
+-          alert('Failed to load robot: ' + err.message);
++          alert(t('Failed to load robot: ') + err.message);
+@@ -327 +335 @@ export async function setupGUI(parentContext) {
+-    .name('Upload Robot Folder');
++    .name(t('Upload Robot Folder'));
+@@ -358 +366 @@ export async function setupGUI(parentContext) {
+-          alert('Failed to load SPZ: ' + err.message);
++          alert(t('Failed to load SPZ: ') + err.message);
+@@ -365 +373 @@ export async function setupGUI(parentContext) {
+-    .name('Upload 3DGS (.spz)');
++    .name(t('Upload 3DGS (.spz)'));
+@@ -399 +407 @@ export async function setupGUI(parentContext) {
+-          alert('Failed to load collision XML: ' + err.message);
++          alert(t('Failed to load collision XML: ') + err.message);
+@@ -406 +414 @@ export async function setupGUI(parentContext) {
+-    .name('Upload Collision (.xml)');
++    .name(t('Upload Collision (.xml)'));
+@@ -477 +485 @@ export async function setupGUI(parentContext) {
+-      helpMenuCloseButton.innerHTML = 'Close';
++      helpMenuCloseButton.innerHTML = t('Close');
+@@ -500 +508 @@ export async function setupGUI(parentContext) {
+-  actionInnerHTML += 'Help<br>';
++  actionInnerHTML += t('Help') + '<br>';
+@@ -502 +510,2 @@ export async function setupGUI(parentContext) {
+-  let simulationFolder = parentContext.gui.addFolder("Simulation");
++  motionUI(parentContext);
++  let simulationFolder = parentContext.gui.addFolder(t("Simulation"));
+@@ -509 +518 @@ export async function setupGUI(parentContext) {
+-  const pauseSimulation = simulationFolder.add(parentContext.params, 'paused').name('Pause Simulation');
++  const pauseSimulation = simulationFolder.add(parentContext.params, 'paused').name(t('Pause Simulation'));
+@@ -510,0 +520 @@ export async function setupGUI(parentContext) {
++    parentContext.restartClock();
+@@ -518 +528 @@ export async function setupGUI(parentContext) {
+-      pausedText.innerHTML = 'pause';
++      pausedText.innerHTML = t('pause');
+@@ -531 +541 @@ export async function setupGUI(parentContext) {
+-  simulationFolder.add({reload: () => { reload(); }}, 'reload').name('Reload');
++  simulationFolder.add({reload: () => { reload(); }}, 'reload').name(t('Reload'));
+@@ -534 +544 @@ export async function setupGUI(parentContext) {
+-  actionInnerHTML += 'Reload XML<br>';
++  actionInnerHTML += t('Reload XML') + '<br>';
+@@ -544,0 +555 @@ export async function setupGUI(parentContext) {
++    parentContext.restartClock();
+@@ -546 +557 @@ export async function setupGUI(parentContext) {
+-  simulationFolder.add({reset: () => { resetSimulation(); }}, 'reset').name('Reset');
++  simulationFolder.add({reset: () => { resetSimulation(); }}, 'reset').name(t('Reset'));
+@@ -550 +561 @@ export async function setupGUI(parentContext) {
+-  actionInnerHTML += 'Reset simulation<br>';
++  actionInnerHTML += t('Reset simulation') + '<br>';
+@@ -555 +566 @@ export async function setupGUI(parentContext) {
+-  let keyframeGUI = simulationFolder.add(parentContext.params, "keyframeNumber", 0, nkeys - 1, 1).name('Load Keyframe').listen();
++  let keyframeGUI = simulationFolder.add(parentContext.params, "keyframeNumber", 0, nkeys - 1, 1).name(t('Load Keyframe')).listen();
+@@ -574,2 +585,2 @@ export async function setupGUI(parentContext) {
+-  simulationFolder.add(parentContext.params, 'ctrlnoiserate', 0.0, 2.0, 0.01).name('Noise rate' );
+-  simulationFolder.add(parentContext.params, 'ctrlnoisestd' , 0.0, 2.0, 0.01).name('Noise scale');
++  simulationFolder.add(parentContext.params, 'ctrlnoiserate', 0.0, 2.0, 0.01).name(t('Noise rate'));
++  simulationFolder.add(parentContext.params, 'ctrlnoisestd' , 0.0, 2.0, 0.01).name(t('Noise scale'));
+@@ -581 +592 @@ export async function setupGUI(parentContext) {
+-  let actuatorFolder = simulationFolder.addFolder("Actuators");
++  let actuatorFolder = simulationFolder.addFolder(t("Actuators"));
+@@ -600 +611 @@ export async function setupGUI(parentContext) {
+-      let actuatorGUI = actuatorFolder.add(parentContext.params, name, act_range[2 * i], act_range[2 * i + 1], 0.01).name(name).listen();
++      let actuatorGUI = actuatorFolder.add(parentContext.params, name, act_range[2 * i], act_range[2 * i + 1], 0.01).name(jointLabel(name)).listen();
+@@ -606 +617 @@ export async function setupGUI(parentContext) {
+-        actuatorGUI.name(name + ' (IK)');
++        actuatorGUI.name(jointLabel(name) + ' (IK)');
+@@ -608 +619 @@ export async function setupGUI(parentContext) {
+-        actuatorGUI.name(name + ' (Driver)');
++        actuatorGUI.name(jointLabel(name) + (zh ? '（受控）' : ' (Driver)'));
+@@ -640 +651 @@ export async function setupGUI(parentContext) {
+-  const sensorFolder = simulationFolder.addFolder('Sensors');
++  const sensorFolder = simulationFolder.addFolder(t('Sensors'));
+@@ -646,5 +657,10 @@ export async function setupGUI(parentContext) {
+-  const sensorStatus = parentContext.sensorSuite.status;
+-  sensorFolder.add(sensorStatus, 'lidar').name('LiDAR').listen().disable();
+-  sensorFolder.add(sensorStatus, 'imu').name('IMU').listen().disable();
+-  sensorFolder.add(sensorStatus, 'camera').name('Camera').listen().disable();
+-  sensorFolder.add(sensorUI, 'showLidar').name('Show LiDAR points').onChange((visible) => {
++  const rawStatus = parentContext.sensorSuite.status;
++  const sensorStatus = zh ? {
++    get lidar() { return sensorText(rawStatus.lidar); },
++    get imu() { return sensorText(rawStatus.imu); },
++    get camera() { return sensorText(rawStatus.camera); }
++  } : rawStatus;
++  sensorFolder.add(sensorStatus, 'lidar').name(t('LiDAR')).listen().disable();
++  sensorFolder.add(sensorStatus, 'imu').name(t('IMU')).listen().disable();
++  sensorFolder.add(sensorStatus, 'camera').name(t('Camera')).listen().disable();
++  sensorFolder.add(sensorUI, 'showLidar').name(t('Show LiDAR points')).onChange((visible) => {
+@@ -667 +683 @@ export async function setupGUI(parentContext) {
+-      const cameraOptions = Object.fromEntries(cameras.map((camera) => [camera.label, camera.id]));
++      const cameraOptions = Object.fromEntries(cameras.map((camera) => [t(camera.label), camera.id]));
+@@ -675 +691 @@ export async function setupGUI(parentContext) {
+-        .name('Live camera').onChange((cameraId) => {
++        .name(t('Live camera')).onChange((cameraId) => {
+@@ -678 +694 @@ export async function setupGUI(parentContext) {
+-      liveToggle = sensorFolder.add(sensorUI, 'liveRgba').name('Live RGBA view').listen().onChange((enabled) => {
++      liveToggle = sensorFolder.add(sensorUI, 'liveRgba').name(t('Live RGBA view')).listen().onChange((enabled) => {
+@@ -699 +715 @@ export async function setupGUI(parentContext) {
+-      sensorCameraGUIs.push(sensorFolder.add(action, 'capture').name(`Capture ${camera.label}`));
++      sensorCameraGUIs.push(sensorFolder.add(action, 'capture').name(zh ? `拍摄${t(camera.label)} 图像` : `Capture ${camera.label}`));
+@@ -708 +724 @@ export async function setupGUI(parentContext) {
+-  const policyFolder = simulationFolder.addFolder('Policy');
++  const policyFolder = simulationFolder.addFolder(t('Policy'));
+@@ -712 +728 @@ export async function setupGUI(parentContext) {
+-    status: 'Not Loaded',
++    status: t('Not Loaded'),
+@@ -717 +733 @@ export async function setupGUI(parentContext) {
+-  const policyStatusController = policyFolder.add(policyUI, 'status').name('Status').listen().disable();
++  const policyStatusController = policyFolder.add(policyUI, 'status').name(t('Status')).listen().disable();
+@@ -727,2 +743,2 @@ export async function setupGUI(parentContext) {
+-      policyUI.status = !getPolicies().length ? 'Unavailable' :
+-        policy.error ? `Error: ${policy.error}` : policy.loaded ? 'Running' : 'Not Loaded';
++      policyUI.status = !getPolicies().length ? t('Unavailable') :
++        policy.error ? `${zh ? "错误　" : "Error: "}${policy.error}` : policy.loaded ? t('Running') : t('Not Loaded');
+@@ -743,2 +759,2 @@ export async function setupGUI(parentContext) {
+-    const options = Object.fromEntries(policies.map((policy) => [policy.label, policy.id]));
+-    policyStrategyController = policyFolder.add(policyUI, 'strategy', options).name('Strategy');
++    const options = Object.fromEntries(policies.map((policy) => [t(policy.label), policy.id]));
++    policyStrategyController = policyFolder.add(policyUI, 'strategy', options).name(t('Strategy'));
+@@ -756 +772 @@ export async function setupGUI(parentContext) {
+-        policyUI.status = `Error: ${error.message ?? error}`;
++        policyUI.status = `${zh ? "错误　" : "Error: "}${error.message ?? error}`;
+@@ -767 +783 @@ export async function setupGUI(parentContext) {
+-      policyUI.status = 'Unavailable';
++      policyUI.status = t('Unavailable');
+@@ -773 +789 @@ export async function setupGUI(parentContext) {
+-    policyUI.status = loaded ? 'Disabling...' : 'Loading...';
++    policyUI.status = loaded ? t('Disabling...') : t('Loading...');
+@@ -784 +800 @@ export async function setupGUI(parentContext) {
+-      policyUI.status = `Error: ${error.message ?? error}`;
++      policyUI.status = `${zh ? "错误　" : "Error: "}${error.message ?? error}`;
+@@ -795 +811 @@ export async function setupGUI(parentContext) {
+-  const policyToggleController = policyFolder.add(policyUI, 'toggle').name('Load / Disable Policy');
++  const policyToggleController = policyFolder.add(policyUI, 'toggle').name(t('Load / Disable Policy'));
+@@ -825 +841 @@ export async function setupGUI(parentContext) {
+-      keyboardFolder = simulationFolder.addFolder("Keyboard Controls");
++      keyboardFolder = simulationFolder.addFolder(t("Keyboard Controls"));
+@@ -831 +847 @@ export async function setupGUI(parentContext) {
+-        const label = keyboardFolder.add({ info: lines[i] }, 'info').name('').disable();
++        const label = keyboardFolder.add({ info: t(lines[i]) }, 'info').name('').disable();
+@@ -861 +877 @@ export async function setupGUI(parentContext) {
+-  actionInnerHTML += 'Reset free camera<br>';
++  actionInnerHTML += t('Reset free camera') + '<br>';
+diff --git a/src/utils/RobotSensorSuite.js b/src/utils/RobotSensorSuite.js
+index 7a6be53..f99d5be 100644
+--- a/src/utils/RobotSensorSuite.js
++++ b/src/utils/RobotSensorSuite.js
+@@ -0,0 +1,2 @@
++// Modified for the Go2 Amphion simulation integration. See README for upstream revision.
++import { zh, t } from '../locale.js';
+@@ -648,2 +650,2 @@ export class RobotSensorSuite {
+-    close.title = 'Close sensor preview';
+-    close.setAttribute('aria-label', 'Close sensor preview');
++    close.title = t('Close sensor preview');
++    close.setAttribute('aria-label', t('Close sensor preview'));
+@@ -673 +675 @@ export class RobotSensorSuite {
+-    const rgbCanvas = addCanvas('RGBA', frame.width, frame.height);
++    const rgbCanvas = addCanvas(t('RGBA'), frame.width, frame.height);
+@@ -676 +678 @@ export class RobotSensorSuite {
+-      depthCanvas = addCanvas('Depth', frame.depth.width, frame.depth.height);
++      depthCanvas = addCanvas(t('Depth'), frame.depth.width, frame.depth.height);
+@@ -691 +693 @@ export class RobotSensorSuite {
+-    this.previewTitle.textContent = live ? `${frame.label} - Live RGBA` : frame.label;
++    this.previewTitle.textContent = live ? `${t(frame.label)} - ${zh ? '实时画面' : 'Live RGBA'}` : t(frame.label);
+@@ -723,2 +725,2 @@ export class RobotSensorSuite {
+-        ? `Depth (${displayNear.toFixed(2)}-${displayFar.toFixed(2)} m)`
+-        : 'Depth (no returns)';
++        ? `${t("Depth")} (${displayNear.toFixed(2)}-${displayFar.toFixed(2)} m)`
++        : t('Depth (no returns)');
