@@ -148,3 +148,36 @@ def test_progress_notice_throttles_coordinate_only_jitter_and_queue_next() -> No
         )
     )
     assert q is not None and q.kind == "QUEUE_NEXT"
+
+
+def test_continuation_tolerates_missing_s_but_preserves_a_new_goal():
+    assert route_delegation("Ah, look steady, keep going.", delegate_kind="task", robot_busy=True).kind == "MOTION_CONTINUE"
+    assert route_delegation("Look at the bowl instead.", delegate_kind="task", robot_busy=True).kind == "HOT_PATCH"
+
+
+def test_model_disconnect_ends_unbounded_microphone_input():
+    import asyncio
+
+    import websockets
+
+    async def exercise():
+        async def disconnect(ws):
+            assert json.loads(await ws.recv())["mode"] == "delegation"
+            await ws.send(json.dumps({"type": "session.ready"}))
+            assert len(await ws.recv()) == BYTES_PER_FRAME
+            await ws.close()
+
+        async def frames():
+            yield bytes(BYTES_PER_FRAME)
+            await asyncio.Event().wait()
+
+        async with websockets.serve(disconnect, "127.0.0.1", 0) as server:
+            port = server.sockets[0].getsockname()[1]
+            session = AmphionFastRuaSession(lambda c: None, ws_url=f"ws://127.0.0.1:{port}")
+            try:
+                await asyncio.wait_for(session.run(frames(), asyncio.Event()), 3)
+            except ConnectionError:
+                return
+            raise AssertionError("Unexpected normal exit after model disconnect")
+
+    asyncio.run(exercise())

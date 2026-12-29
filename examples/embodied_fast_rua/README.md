@@ -1,97 +1,175 @@
-# Embodied Full-Duplex Voice Bridge: AmphionLive-1.0 × Fast-RUA
+# AmphionLive × Fast-RUA in LIBERO-PRO
 
-Connect **AmphionLive-1.0** (`80 ms` open-mic full-duplex speech model) as the spoken frontend for **[Fast-RUA](https://github.com/roboterax/Fast-RUA)** (`Qwen3.8-27B` + `DFlash2` + `SAM3` 3D Robot-Use Agent) to support interruptible, open-mic 3D robot manipulation in simulation (`LIBERO-PRO`, `RoboCasa`, `RoboDojo`) and on physical arms (`Franka FR3`). Maintained by [@Lavoisier7](https://github.com/Lavoisier7).
+Ask the simulated Panda arm to move toward the cabinet. While it moves, say
+**“Wait, actually pick the black bowl and place it on the plate instead.”**
+The console shows what AmphionLive heard, what it delegated and how the arm
+moved. Watch the scene and wrist cameras side by side to inspect the
+gripper during a stop.
 
-## Visual Demos (`LIBERO-PRO` `20 Hz` Closed-Loop)
+[![The simulated arm pauses on a spoken correction, switches from the cabinet to the black bowl and brings it to the plate](target-switch.gif)](#deploy-the-console)
 
-![Mid-reach target switch in LIBERO-PRO](https://raw.githubusercontent.com/Lavoisier7/Fast-RUA/demo-media/demo_duplex_barge_in.gif)
+*Condensed replay of an earlier prototype run with scripted speech. The arm
+pauses at step 48 and replans from the current pose. LIBERO-PRO reports
+success at step 191. The controller flagged a possible slip at step 182,
+and the episode ended before release could be verified.*
 
-*Mid-reach target switch (`libero_spatial_swap_t0`): overlapping encouragement ("Uh-huh, looks steady, keep going.") causes `0 ms` false braking; a mid-reach correction ("Wait, actually pick the black bowl between the plate and the ramekin and place it on the plate instead!") hovers the arm in `24.3 ms` on partial ASR and executes a 48 cm cross-table U-turn via `delegate(kind="interrupt")` to place the target bowl on the center plate.*
+## Deploy the console
 
-![Mid-carry emergency stop with gripper locked](https://raw.githubusercontent.com/Lavoisier7/Fast-RUA/demo-media/demo_hard_abort_safety.gif)
+Run the simulator and model services on your own Linux host. The browser can
+run on a separate computer. There is no shared demo service. This example
+controls only the simulated arm.
 
-*Mid-carry emergency stop with gripper locked: while carrying the grasped bowl `12 cm` above the table, "Stop! Freeze right there!" fires a `26.0 ms` C2 minimum-jerk brake from streaming `Nemotron` BPE subwords (`"Sto"` + `"p"`) while keeping `grip_goal` locked (`0` object drops).*
+Use Python 3.11 with venv, Git, Bash, system OSMesa libraries, and a browser
+with Web Audio and AudioWorklet. Install `espeak-ng` for the optional spoken
+prompts. You need GPU capacity for the speech, planning and segmentation
+services. The commands below use three separate devices as an example.
 
-## Architecture and Routing
+### Prepare the simulator
 
-- **80 ms Voice Loop Decoupled from 3D Execution**: `AmphionLive-1.0-9B` runs at `80 ms` frames (`mode="delegation"`, `--user-asr`, `--no-idle-pause`) without blocking on `SAM3` point-cloud triangulation or `Fast-RUA` Python action synthesis. Compact (`<64-token`) execution digests send `input.text` (`role="tool"`, `progress\n...`) only on semantic transitions (goal change, `holding` grasp/release change, or abort/completion).
-- **Model-Native Backchannel Handling + Optional Motion-Continuation Guard**: Conversational backchannels (*"uh-huh"*, *"mm-hmm"*, *"嗯嗯"*) are suppressed natively by `AmphionLive-1.0`'s trained Thinker and are never matched with hardcoded strings on streaming ASR. When the robot arm is already moving, an optional delegation guard (`filter_continuation_affirmations=True`, disable with `--no-continuation-filter`) coalesces in-flight motion affirmations (*"looks steady, keep going"*, *"don't stop"*) that coding-oriented `steer` delegation can forward as `delegate(kind="task")`.
-- **Low-Latency Partial-ASR Kinematic Reflex**: Streaming `user.text` (`final=false`) incremental BPE subwords are scoped strictly to two physical reflexes (`enable_asr_reflex=True`, disable with `--no-asr-reflex`): unnegated emergency stops (`HARD_ABORT`) and opening interruption cues (*"Wait..."*, *"Hold on..."*) that pause forward motion (`SPEECH_HOLD`) until `AmphionLive-1.0` emits `delegate(kind="interrupt", ...)`.
-- **Sequential Queueing**: Follow-up requests (*"After you finish placing it, return home."*) queue as `QUEUE_NEXT` without disturbing the active grasp.
-
-## Prerequisites and Tested Versions
-
-- **AmphionLive**: `AmphionLive-1.0-9B` + `AmphionLive-1.0-Talker` (`48 kHz`) + `Nemotron-3.5-ASR-Streaming-0.6B`, served by `model_serving` (`python -m amphionlive1.server --user-asr --no-idle-pause`).
-- **Fast-RUA**: commit [`51f1db0`](https://github.com/roboterax/Fast-RUA/commit/51f1db0f397e14f58b8ea71bb647a7cfe8ed28bd) plus the `150 ms` streaming micro-step `ArmServer` preemption operations (`goto_begin`, `goto_step`, `goto_brake`) from [`roboterax/Fast-RUA#12`](https://github.com/roboterax/Fast-RUA/pull/12), running `Fast-RUA-27B-RL` + `Qwen3.8-27B-DFlash2` on `vLLM 0.28.0` (`SPEC_METHOD=dflash`) and `SAM3` 3D segmentation in `LIBERO-PRO` (`20 Hz` MuJoCo/EGL).
-- **Bridge client dependencies**: Python 3.10+ and [`requirements.txt`](./requirements.txt) (`websockets>=12.0`; `pytest` for unit tests). Example dependencies are isolated from the core AmphionLive runtime.
-
-## Setup, Tests, and Reproduction
-
-### 1. Install Optional Bridge Dependencies and Run Tests
-
-Run the standalone unit tests in [`tests/test_duplex_fastrua_bridge.py`](./tests/test_duplex_fastrua_bridge.py) on CPU (no GPU or model weights required):
+From the repository root, in a checkout without spaces in its path (the
+upstream setup writes unquoted paths to its environment file), run
 
 ```bash
-pip install -r examples/embodied_fast_rua/requirements.txt pytest
-python -m pytest -v examples/embodied_fast_rua/tests/
+cd examples/embodied_fast_rua
+bash prepare.sh
 ```
 
-### 2. Start `AmphionLive-1.0-9B` with `--user-asr`
+[prepare.sh](prepare.sh) fetches the [Fast-RUA revision with streaming arm control](https://github.com/Lavoisier7/Fast-RUA/tree/f95a31a55b8916001459fae9d837d9a25deca2a3)
+from [Fast-RUA #12](https://github.com/roboterax/Fast-RUA/pull/12).
+It runs the pinned LIBERO-PRO installer under `.runtime/`, including the
+scene assets and MuJoCo 3.3.0. With eSpeak NG installed, [voice_inputs.py](voice_inputs.py)
+also generates the English prompts in `.prompts/`. Without them the microphone
+works independently and the scripted buttons stay disabled. To use your own
+speech files, supply all five named WAVs listed in that module, mono PCM16 at
+16 kHz and at most 30 seconds each. Restart the console after changing files.
 
-Start the speech server on GPU 1 with streaming user captions enabled:
+### Start your model services
+
+Use separate shells and environments. For the Fast-RUA commands, start in
+`examples/embodied_fast_rua`. Obtain the [planner, optional DFlash2 draft and SAM3 checkpoint](https://github.com/Lavoisier7/Fast-RUA/blob/f95a31a55b8916001459fae9d837d9a25deca2a3/README.md#1-libero-evaluation)
+under their respective terms. Set `MODEL_PATH`, `DRAFT_MODEL` and
+`SAM3_CHECKPOINT_PATH` to the local checkpoint paths.
+
+1. **Planner.** In a [Fast-RUA serving environment](https://github.com/Lavoisier7/Fast-RUA/tree/f95a31a55b8916001459fae9d837d9a25deca2a3/serving)
+   with vLLM 0.28.0, run the following. For standard decoding, replace
+   `SPEC_METHOD=dflash` with `SPEC_METHOD=none` and omit the draft.
+
+   ```bash
+   CUDA_VISIBLE_DEVICES=0 MODEL_PATH="$MODEL_PATH" DRAFT_MODEL="$DRAFT_MODEL" \
+     SPEC_METHOD=dflash MAX_MODEL_LEN=32768 MAX_NUM_SEQS=1 MAX_IMAGES=20 \
+     bash .runtime/Fast-RUA/serving/serve_vllm.sh --seed 0 --enforce-eager
+   ```
+
+2. **Speech.** Follow the [AmphionLive-1.0 serving guide](../../model_serving/README.md)
+   to set up the speech model, talker and captioning. From `model_serving/`
+   with the checkpoint in `CKPT`, run
+
+   ```bash
+   CUDA_VISIBLE_DEVICES=1 python -m amphionlive1.server \
+     --checkpoint "$CKPT" --user-asr --no-idle-pause
+   ```
+
+3. **Segmentation.** Use a separate environment with the [SAM3 dependencies](https://github.com/Lavoisier7/Fast-RUA/blob/f95a31a55b8916001459fae9d837d9a25deca2a3/harness/requirements.txt)
+   and Meta's SAM3 package. Run
+
+   ```bash
+   CUDA_VISIBLE_DEVICES=2 python .runtime/Fast-RUA/harness/services/sam3_server.py \
+     --checkpoint "$SAM3_CHECKPOINT_PATH" --port 18300 --cache-images 12
+   ```
+
+4. **Planner gateway.** This uses the simulator environment. It records
+   planner requests and responses locally, including images and task text.
+
+   ```bash
+   source .runtime/Fast-RUA/harness/.bench-data/libero-pro/env.sh
+   umask 077
+   "$LIBERO_BENCH_PY" .runtime/Fast-RUA/serving/local_gateway.py \
+     --model fast-rua-qwen27b --records-dir outputs/gateway
+   ```
+
+### Start the browser session
+
+Wait for each service to finish loading. From the example directory, run
+`bash run.sh`. The console binds to loopback and prints a dynamically
+allocated port. Use that port in a browser on the host. For a remote host,
+set `PORT` to the printed value and `GPU_HOST` to your own SSH destination
+on the browser computer. Forward the same port on both ends.
 
 ```bash
-cd model_serving
-CUDA_VISIBLE_DEVICES=1 python -m amphionlive1.server \
-  --checkpoint /path/to/AmphionLive-1.0-9B \
-  --port 8765 \
-  --user-asr \
-  --no-idle-pause
+ssh -N -L "$PORT:localhost:$PORT" "$GPU_HOST"
 ```
 
-### 3. Smoke-Test [`duplex_fastrua_bridge.py`](./duplex_fastrua_bridge.py) from the CLI
+Use the forwarded local port in the browser. To select a console port or
+override the model service ports, see `bash run.sh --help`. One browser
+controls one episode. Opening the page never launches GPU jobs. If a service
+was unavailable, start it and click **重置** (reset). Stop the console with
+Ctrl+C and stop your model services separately.
 
-Stream a 16 kHz mono PCM16 WAV clip into the running `amphionlive1.server` session:
+## Try a correction or a stop
 
-```bash
-python examples/embodied_fast_rua/duplex_fastrua_bridge.py \
-  --ws ws://127.0.0.1:8765 \
-  --wav /path/to/command_16k_mono.wav \
-  --robot-busy
-```
+The controls are in Chinese. Use headphones and speak English for the examples.
+The microphone sends audio only after you select **开启麦克风** and grant
+permission. For a repeatable input, select a scenario and click **运行演示**.
+The scripted mode supplies audio only. The model still has to plan the motion.
 
-### 4. Reproduce the Closed-Loop `Fast-RUA` Manipulation Demo
-
-1. Apply [`roboterax/Fast-RUA#12`](https://github.com/roboterax/Fast-RUA/pull/12) on top of `Fast-RUA` commit [`51f1db0`](https://github.com/roboterax/Fast-RUA/commit/51f1db0f397e14f58b8ea71bb647a7cfe8ed28bd) to expose `goto_begin`, `goto_step`, and `goto_brake` on `ArmServer` and `install_preemptible_goto` on `ArmHost`.
-2. Start `SAM3` (`:18300`) and `Fast-RUA-27B-RL` + `Qwen3.8-27B-DFlash2` on GPU 0 (`vLLM 0.28.0`, `SPEC_METHOD=dflash`, `:18080`).
-3. Instantiate `AmphionFastRuaSession` alongside your `LiberoSession`, pass a cancellation callback into `install_preemptible_goto(session.host, should_preempt=..., prefix_steps=3)`, and feed `session.digest` updates (`phase`, `ee_xyz`, `holding`, `active_goal`) on each `150 ms` micro-step slice.
-
-## Model-Facing Wire Protocol
-
-`AmphionFastRuaSession` uses `AmphionLive-1.0`'s `delegation` wire protocol (`session.start` with `mode="delegation"`, `base_prompt=false`, `greeting=false`, and custom robot `instructions`, plus `progress\n...` and `result done|stopped|failed` tool notices):
-
-- User speaks *"Move the gripper over the wooden cabinet on the left side of the table."* -> model emits `delegate(kind="task", text="Move the gripper over the wooden cabinet on the left side of the table.")` and speaks *"Got it, moving the gripper now."*
-- User overlaps *"Uh-huh, looks steady, keep going."* -> model speaks *"Sure, keeping it steady."* (`0` motion brakes).
-- User interrupts mid-reach *"Wait, actually pick the black bowl between the plate and the ramekin and place it on the plate instead!"* -> Stage-1 partial ASR hovers the arm in `24.3 ms`; model emits `delegate(kind="interrupt", text="Wait, actually pick the black bowl between the plate and the ramekin and place it on the plate instead.")` and speaks *"Got it, switching to the black bowl."*
-- Client sends `result done\nPlaced the black bowl on the center plate.` -> model speaks *"Done, the black bowl..."*
-
-## Verified Results and Known Limitations
-
-Closed-loop audio-to-physics benchmark on `Linux x86_64` with `2 × NVIDIA RTX PRO 5000 72GB` across `N=10` hot-patch episodes (`libero_spatial_swap_t0..t4` × 2 seeds) and `N=5` mid-carry emergency-stop trials:
-
-| Metric | Measured Result |
+| Control | What to inspect |
 | --- | --- |
-| Overlapping encouragement false barge-in rate (`N=10`, 5 phrasings) | `0.0%` (`0 / 10`) |
-| Two-stage preemption & `delegate` dispatch (`N=10`) | `100.0%` (`10 / 10`) |
-| `HOT_PATCH` controller detect to physical C2 brake (`N=10`) | `27.5 ms` mean / `25.5 ms` p50 / `35.0 ms` p95 |
-| `HOT_PATCH` acoustic onset to Stage-1 hover brake (`N=10`) | `1,795.8 ms` mean / `1,938.5 ms` p50 |
-| Post-EOS `Fast-RUA-27B-RL + DFlash2` replan turn (`N=10`) | `2,172.8 ms` mean / `2,214.3 ms` p50 |
-| `HARD_ABORT` controller detect to physical brake (`N=5`) | `24.3 ms` p50 / `61.2 ms` mean / `120.8 ms` p95 |
-| `HARD_ABORT` acoustic speech onset to physical brake (`N=5`) | `994.6 ms` p50 / `1,063.7 ms` mean (`741.8 ms` min) |
-| Mid-carry held-object retention on `HARD_ABORT` | `100.0%` (`4 / 4` grasped trials, `0` drops) |
-| Post-detour completion (`220`-step cap, after ~31-step detour) | `100.0%` (`4 / 4`) on `t0, t2`; `40.0%` (`4 / 10`) across `t0..t4` |
+| 运动中改口 · Redirect | After the first motion steps, the prompt changes from the cabinet to the bowl. Compare the caption, the hold and the new Fast-RUA goal. |
+| 加入鼓励语 · Encourage | Insert “looks steady, keep going” during planning and check whether it causes a new delegation. |
+| 搬运中停止 · Stop during transport | The stop prompt fires only if the controller reports holding and begins a raised lateral move. Watch the gripper and velocity. |
+| 喊 Stop · Spoken stop | Send a stop prompt through the speech model. |
+| 停止动作 · Panel stop | Request cancellation directly. Closing the operator connection also requests cancellation. |
+| 控制事件与动作代码 · Inspect | Expand the event list and generated Python. Compare the step counter, wall clock and simulated time. |
 
-Known limitations:
+## Execution and limits
 
-- **Step budget after late detours**: On multi-stage tasks (`t1`, `t3` elevated box pick, `t4` cabinet drawer pick), spending ~31 steps on the initial detour plus an extra `robot.look()` re-triangulation call after preemption can reach `LIBERO-PRO`'s unmodified `220`-step horizon cap.
-- **Acoustic echo in open-air speaker setups**: Live microphone sessions without headphones or acoustic echo cancellation can feed the `48 kHz` assistant voice back into the `16 kHz` input stream; use a headset or echo-cancelled input device.
+- [The speech bridge](duplex_fastrua_bridge.py) streams 80 ms audio frames.
+  A partial caption can request a hold or stop. Only a model delegation starts
+  or changes a task. A queued follow-up is logged but isn't executed in this
+  single-episode example.
+- [The episode controller](live_episode.py) checks interruptions between
+  groups of up to three `goto` steps. A replacement discards pending calls
+  from the old turn and returns fresh images and hand position for replanning.
+  Stop takes priority over queued changes. An in-flight model request or a
+  blocking simulator operation can delay handling.
+- [The camera process](live_camera.py) renders scene and wrist views from
+  simulator state. Overlay positions are for display only. The simulation
+  advances during control steps and pauses during planning and speech waits.
+  The brake readout measures controller detection to RPC return. It excludes
+  speech recognition and does not establish physical rest or object retention.
+- The environment scores only the original bowl placement in
+  `libero_spatial_swap_t0` at seed 0. A spoken acknowledgment, an accepted
+  correction and environment success are three distinct events. No physical
+  robot, latency guarantee or arbitrary spoken-goal evaluator is included.
+- Use an isolated environment with trusted services. Fast-RUA runs generated
+  Python through its harness. The [console](live_console.py) writes per-run
+  events and step telemetry under `outputs/`. Keep that directory private.
+
+## Check the integration
+
+For CPU checks without model weights or simulation assets, use a fresh
+Python 3.11 environment in the example directory.
+
+```bash
+bash prepare.sh --source-only
+python -m pip install -r .runtime/Fast-RUA/harness/requirements.txt
+python -m pytest -q tests .runtime/Fast-RUA/harness/tests/test_armserver_streaming.py
+```
+
+These tests cover routing, WebSocket transport, controller logic with test
+doubles and the upstream kinematic test arm. To check a full deployment,
+run both scenarios and inspect `events.jsonl` and `steps.jsonl` in the same
+run directory. Check for an actual motion step before an interruption and
+inspect subsequent velocity and finger width before drawing conclusions.
+
+For a speech-only check, the original WAV client remains available.
+With your AmphionLive service running, use
+
+```bash
+python -m pip install -r requirements.txt
+python duplex_fastrua_bridge.py --wav command.wav --robot-busy
+```
+
+The live simulator was contributed by [@AlvieWang](https://github.com/AlvieWang).
+It builds on [@Lavoisier7's original bridge and routing tests](https://github.com/AmphionTeam/AmphionLive/pull/181)
+and the [Fast-RUA project](https://github.com/roboterax/Fast-RUA).

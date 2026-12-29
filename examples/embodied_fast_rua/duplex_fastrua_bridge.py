@@ -1,17 +1,8 @@
-"""Embodied Full-Duplex Bridge: AmphionLive-1.0 (80 ms) x Fast-RUA 3D Robot-Use Agent.
+"""AmphionLive speech transport and command routing for Fast-RUA.
 
-Connects an ``amphionlive1.server`` WebSocket session (``mode="delegation"``, ``--user-asr``)
-to a live Fast-RUA ``ArmHost`` / ``Episode`` for interruptible open-mic 3D robot manipulation:
-  - Conversational backchannels ("uh-huh", "mm-hmm", "嗯嗯") are ignored natively by AmphionLive-1.0's
-    trained full-duplex Thinker; streaming ``user.text`` is never used for hardcoded backchannel matching.
-  - Streaming ``user.text`` BPE subword deltas serve strictly as an optional low-latency kinematic
-    safety reflex: emergency stops ("Stop!", "Freeze!", "停下！") fire a <60 ms C2 minimum-jerk brake
-    with the gripper locked, and opening interruption cues ("Wait...", "Hold on...") hold a mid-air
-    hover (``SPEECH_HOLD``) while the user finishes speaking the new target.
-  - AmphionLive-1.0's ``delegate(kind="task" | "interrupt" | "cancel", ...)`` tool calls drive task
-    starts, mid-air target hot-patches (``HOT_PATCH``), sequential queueing (``QUEUE_NEXT``), and
-    cancellations, with an optional motion-continuation guard for in-flight physical affirmations
-    ("keep going", "don't stop") that steer-mode delegation may forward as ``kind="task"``.
+The live simulator consumes the same events as the standalone WAV client.
+Incremental captions may request a hold or stop. Only model delegation can
+start a task or replace its goal. Timing and execution belong to the controller.
 """
 
 from __future__ import annotations
@@ -75,7 +66,7 @@ _QUEUE_NEXT_RE = re.compile(
 # and can occasionally be forwarded by coding-oriented steer delegation as delegate(kind="task") while
 # the arm is already moving toward its target. Conversational backchannels ("uh-huh", "mm-hmm") are
 # already suppressed natively by AmphionLive-1.0 and intentionally excluded here.
-_CONTINUATION_FILLER = r"(?:ah+|oh+|ok(?:ay)?|sure|right|good(?:\s+job)?|nice(?:\s+and\s+(?:smooth|steady))?|steady(?:\s+now)?|(?:looks|looking)\s+(?:good|steady|fine)(?:\s+so\s+far)?|doing\s+(?:good|great|well)|挺稳|走得很稳)"
+_CONTINUATION_FILLER = r"(?:ah+|oh+|ok(?:ay)?|sure|right|good(?:\s+job)?|nice(?:\s+and\s+(?:smooth|steady))?|steady(?:\s+now)?|(?:looks?|looking)\s+(?:good|steady|fine)(?:\s+so\s+far)?|doing\s+(?:good|great|well)|挺稳|走得很稳)"
 _CONTINUATION_VERB = r"(?:keep\s+(?:going|moving)(?:\s+steadily)?|carry\s+on|don'?t\s+stop|do\s+not\s+stop|continue(?:\s+(?:going|moving))?|继续(?:吧|做|往前走)?|别停|不要停)"
 _MOTION_CONTINUATION_RE = re.compile(
     rf"^(?:{_CONTINUATION_FILLER}[\s,，.!！。~]+)*{_CONTINUATION_VERB}(?:[\s,，.!！。~]+(?:{_CONTINUATION_FILLER}|{_CONTINUATION_VERB}))*$",
@@ -383,7 +374,7 @@ class AmphionFastRuaSession:
             )
             ready_raw = await asyncio.wait_for(ws.recv(), timeout=30.0)
             ready = json.loads(ready_raw) if isinstance(ready_raw, str) else {}
-            if ready.get("type") == "error":
+            if ready.get("type") != "session.ready":
                 raise RuntimeError(f"AmphionLive rejected session.start: {ready}")
 
             async def _send_loop() -> None:
@@ -417,11 +408,23 @@ class AmphionFastRuaSession:
 
             s_task = asyncio.create_task(_send_loop())
             r_task = asyncio.create_task(_recv_loop())
-            await s_task
+            # A lost model connection must not leave an infinite mic iterator running.
             try:
-                await asyncio.wait_for(r_task, timeout=1.0)
-            except TimeoutError:
-                r_task.cancel()
+                done, _ = await asyncio.wait({s_task, r_task}, return_when=asyncio.FIRST_COMPLETED)
+                if r_task in done:
+                    await r_task
+                    if not s_task.done() and not stop_event.is_set():
+                        raise ConnectionError("AmphionLive closed during audio input")
+                if s_task in done:
+                    await s_task
+                    # Give the final reply a bounded drain window for WAV clients.
+                    received, _ = await asyncio.wait({r_task}, timeout=1.0)
+                    if received:
+                        await r_task
+            finally:
+                for task in (s_task, r_task):
+                    task.cancel()
+                await asyncio.gather(s_task, r_task, return_exceptions=True)
 
 
 async def _stream_wav_cli(

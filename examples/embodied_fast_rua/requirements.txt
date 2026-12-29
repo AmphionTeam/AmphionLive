@@ -1,1 +1,2 @@
-websockets>=12.0
+# For the standalone WAV client. The simulator uses Fast-RUA's pinned harness requirements.
+websockets>=15,<18
