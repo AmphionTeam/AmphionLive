@@ -209,12 +209,17 @@ def test_contract_sha256_matches_frontend_contract_loader() -> None:
     assert contract.sha256 == sha
 
 
-def test_export_merged_checkpoint_uses_the_published_thinker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("merged", [True, False], ids=["published", "lora"])
+def test_export_thinker_precision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, merged: bool) -> None:
     import convert
 
     source = tmp_path / "published"
     source.mkdir()
-    (source / "model.safetensors.index.json").write_text("{}", encoding="utf-8")
+    if merged:
+        (source / "model.safetensors.index.json").write_text("{}", encoding="utf-8")
+    else:
+        (source / "lora.safetensors").touch()
+        monkeypatch.setattr(exp, "merge_base_and_lora", lambda *args, **kwargs: 1)
     (source / "duplex_config.json").write_text(json.dumps({
         "frontend_contract_sha256": exp._contract_sha256(exp.DEFAULT_FRONTEND_CONTRACT),
         "header_frames": 1,
@@ -226,8 +231,8 @@ def test_export_merged_checkpoint_uses_the_published_thinker(tmp_path: Path, mon
     output = tmp_path / "mlx"
     calls = []
 
-    def quantize(src: Path, dst: Path, *, bits: int, group_size: int) -> None:
-        calls.append((src, dst, bits, group_size))
+    def quantize(src: Path, dst: Path, *, bits: int, group_size: int, output_bits: int) -> None:
+        calls.append((src, dst, bits, group_size, output_bits))
 
     monkeypatch.setattr(convert, "convert_thinker", quantize)
     monkeypatch.setattr(exp, "build_duplex_heads", lambda *_: (0, exp.DEFAULT_YIELD_AUDIO_CONFIG))
@@ -236,6 +241,8 @@ def test_export_merged_checkpoint_uses_the_published_thinker(tmp_path: Path, mon
         "--checkpoint-repo", "AmphionLive/AmphionLive-1.0-4B",
         "--checkpoint-dir", str(source),
         "--checkpoint-revision", "pinned-source",
+        "--output-bits", "8",
+        *([] if merged else ["--base-model", str(source), "--keep-merged-hf", str(tmp_path / "merged")]),
         "--reuse-from", str(shared),
         "--cache-dir", str(tmp_path / "cache"),
         "--output", str(output),
@@ -243,7 +250,7 @@ def test_export_merged_checkpoint_uses_the_published_thinker(tmp_path: Path, mon
 
     exp.run_full_or_incremental(args)
 
-    assert calls == [(source, output, 4, 64)]
+    assert calls == [(source if merged else tmp_path / "merged", output, 4, 64, 8)]
     manifest = json.loads((output / "amphionlive.json").read_text(encoding="utf-8"))
     assert manifest["source_checkpoint"] == "AmphionLive/AmphionLive-1.0-4B"
     assert manifest["source_checkpoint_revision"] == "pinned-source"

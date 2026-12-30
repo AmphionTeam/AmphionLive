@@ -106,13 +106,8 @@ def test_spec_parses_17b_4b_and_9b_manifests(tmp_path: Path) -> None:
         assert spec.decode_preset.yield_window == 3
 
 
-def _tiny_hybrid_thinker():
-    from mlx_lm.models import qwen3_5
-    from mlx_lm.utils import quantize_model
-
-    from amphionlive_mlx.thinker import MLXThinkerStage
-
-    cfg9 = {
+def _tiny_hybrid_config():
+    return {
         "model_type": "qwen3_5",
         "hidden_size": 128,
         "intermediate_size": 256,
@@ -138,6 +133,69 @@ def _tiny_hybrid_thinker():
             "rope_type": "default",
         },
     }
+
+
+@pytest.mark.parametrize("tied", [True, False], ids=["qwen3", "qwen3_5"])
+@pytest.mark.parametrize("bits,output_bits", [(4, None), (4, 8), (4, 16), (8, None), (8, 16)])
+def test_output_precision_roundtrip(tmp_path: Path, tied: bool, bits: int, output_bits: int | None) -> None:
+    """Export a local model and exercise the same MLX loader used by the Mac runtime."""
+    import mlx_lm
+    from mlx_lm.models import qwen3, qwen3_5
+    from tokenizers import Tokenizer, models
+
+    src = tmp_path / "source"
+    cfg = _tiny_hybrid_config()
+    if tied:
+        cfg.update(model_type="qwen3", tie_word_embeddings=True, rope_theta=10000.0)
+        cfg.pop("rope_parameters")
+    arch = qwen3 if tied else qwen3_5
+    model = arch.Model(arch.ModelArgs.from_dict(cfg))
+    model.set_dtype(mx.bfloat16)
+    mlx_lm.utils.save_model(src, model)
+    if not tied:
+        cfg["model_type"] = "qwen3_5_text"
+    (src / "config.json").write_text(json.dumps(cfg))
+    Tokenizer(models.WordLevel({"[UNK]": 0}, unk_token="[UNK]")).save(str(src / "tokenizer.json"))
+    (src / "tokenizer_config.json").write_text('{"tokenizer_class": "PreTrainedTokenizerFast"}')
+
+    convert_mod.convert_thinker(src, tmp_path, bits=bits, group_size=32, output_bits=output_bits)
+    loaded, _ = mlx_lm.load(str(tmp_path / "thinker_mlx"))
+    lm = loaded if tied else loaded.language_model
+    assert lm.model.layers[-1].self_attn.q_proj.bits == bits
+    if tied:
+        assert not hasattr(lm, "lm_head")
+        projection = lm.model.embed_tokens
+    else:
+        assert lm.model.embed_tokens.bits == bits
+        projection = lm.lm_head
+    if output_bits == 16:
+        original = model.model.embed_tokens if tied else model.language_model.lm_head
+        assert projection.weight.dtype == mx.bfloat16
+        assert mx.array_equal(projection.weight, original.weight).item()
+    else:
+        assert projection.bits == (output_bits or bits)
+        assert projection.group_size == 32
+    assert mx.all(mx.isfinite(loaded(mx.array([[1, 2]])))).item()
+
+
+def test_invalid_output_precision_preserves_existing_export(tmp_path: Path) -> None:
+    dst = tmp_path / "thinker_mlx"
+    dst.mkdir()
+    with pytest.raises(ValueError, match="at least"):
+        convert_mod.convert_thinker(tmp_path, tmp_path, bits=8, group_size=64, output_bits=4)
+    (tmp_path / "config.json").write_text('{"quantization": {"bits": 4}}')
+    with pytest.raises(ValueError, match="unquantized"):
+        convert_mod.convert_thinker(tmp_path, tmp_path, bits=4, group_size=64, output_bits=8)
+    assert dst.is_dir()
+
+
+def _tiny_hybrid_thinker():
+    from mlx_lm.models import qwen3_5
+    from mlx_lm.utils import quantize_model
+
+    from amphionlive_mlx.thinker import MLXThinkerStage
+
+    cfg9 = _tiny_hybrid_config()
     m = qwen3_5.Model(qwen3_5.ModelArgs.from_dict(cfg9))
     quantize_model(m, cfg9, group_size=64, bits=4)
     m.eval()

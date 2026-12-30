@@ -214,6 +214,23 @@ python mac/export_hf_mlx.py --preset 4b \
 python mac/convert.py <EXPORTED_BUNDLE_DIR> <OUT_MLX_DIR> --bits 4
 ```
 
+Both exporters use MLX group-wise affine quantization (round to nearest, 64 weights per
+group by default). The Thinker output projection follows `--bits` unless you request
+higher precision. To keep a 4-bit backbone and export an 8-bit output projection, start
+from the original BF16 checkpoint and write to a new directory.
+
+```bash
+python mac/export_hf_mlx.py --preset 9b \
+  --checkpoint-repo AmphionLive/AmphionLive-1.0-9B \
+  --reuse-from "$MODEL_DIR" --bits 4 --output-bits 8 --output ./amphionlive-9b-mlx-output8
+```
+
+Here `$MODEL_DIR` is the existing 9B MLX bundle from the quick start. The exporter
+reuses its encoder and Talker. On 9B only `lm_head` changes, adding 485 MiB of weights.
+On 1.7B and 4B, the projection shares `embed_tokens` with the input, so both change
+together. Use `--output-bits 16` to leave the projection unquantized. Converting an
+existing 4-bit matrix to a wider format cannot recover the original precision.
+
 Use `--checkpoint-dir /path/to/checkpoint` for local weights. With `mac/export_hf_mlx.py`,
 pass `--reuse-from /path/to/mlx-bundle` to reuse the encoder and Talker from a released
 MLX bundle. Rebuilding Dots voice conditioning from scratch requires PyTorch, audio

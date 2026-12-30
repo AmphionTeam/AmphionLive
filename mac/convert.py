@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert an exported AmphionLive-1.0 bundle (V4.3 1.7B or 4B) into Apple Silicon MLX layout.
+"""Convert an exported AmphionLive-1.0 bundle (1.7B, 4B, or 9B) into Apple Silicon MLX layout.
 
 Produces a self-contained MLX bundle under DST_DIR:
   - thinker_mlx/           : 4-bit / 8-bit / bf16 Qwen3 Thinker via mlx_lm
@@ -11,7 +11,7 @@ Produces a self-contained MLX bundle under DST_DIR:
   - amphionlive.json, frontend_contract.json, voices/
 
 Usage:
-  python mac/convert.py SRC_BUNDLE DST_MLX [--bits 4|8|16] [--talker-llm-bits 4|8|16] [--skip-talker]
+  python mac/convert.py SRC_BUNDLE DST_MLX [--bits 4|8|16] [--output-bits 4|8|16] [--talker-llm-bits 4|8|16] [--skip-talker]
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import shutil
 import sys
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import mlx.core as mx
@@ -78,8 +79,54 @@ def _flatten_params(module: nn.Module) -> dict[str, mx.array]:
     return dict(tree_flatten(module.parameters()))
 
 
-def convert_thinker(src: Path, dst: Path, *, bits: int, group_size: int) -> None:
-    """Convert Qwen3 Thinker to 4-bit / 8-bit / bf16 mlx_lm layout."""
+def add_thinker_args(ap: argparse.ArgumentParser) -> None:
+    ap.add_argument("--bits", type=int, default=4, choices=(4, 8, 16), help="Thinker quantization bits (default: 4)")
+    ap.add_argument("--group-size", type=int, default=64, help="Thinker quantization group size (default: 64)")
+    ap.add_argument(
+        "--output-bits",
+        type=int,
+        choices=(4, 8, 16),
+        help=(
+            "Thinker vocabulary projection precision (default: same as --bits). "
+            "Also affects the input embedding when tied. Use 16 to keep the source weights."
+        ),
+    )
+
+
+def validate_output_bits(bits: int, output_bits: int | None) -> None:
+    if output_bits is not None and output_bits < bits:
+        raise ValueError("--output-bits must be at least --bits")
+
+
+def _output_predicate(
+    src: Path, output_bits: int, group_size: int
+) -> Callable[[str, nn.Module], bool | dict]:
+    config = json.loads((src / "config.json").read_text(encoding="utf-8"))
+    text = config.get("text_config") or config
+    if any(cfg.get(k) for cfg in (config, text) for k in ("quantization", "quantization_config")):
+        raise ValueError("--output-bits requires an unquantized source checkpoint")
+    # Match the projection used in MLXThinkerStage._forward_slots, including
+    # Qwen3.5's language_model prefix. Tied Qwen3 models have no lm_head.
+    tied = text.get("tie_word_embeddings", config.get("tie_word_embeddings", False))
+    projection = "embed_tokens" if tied else "lm_head"
+
+    def predicate(path: str, _module: nn.Module) -> bool | dict:
+        if path.rsplit(".", 1)[-1] != projection:
+            return True
+        if output_bits == 16:
+            return False
+        return {"bits": output_bits, "group_size": group_size, "mode": "affine"}
+
+    return predicate
+
+
+def convert_thinker(
+    src: Path, dst: Path, *, bits: int, group_size: int, output_bits: int | None = None
+) -> None:
+    """Convert the Thinker, optionally keeping its output projection at higher precision."""
+    validate_output_bits(bits, output_bits)
+    output_bits = bits if output_bits is None else output_bits
+    predicate = _output_predicate(src, output_bits, group_size) if output_bits > bits else None
     t_dir = dst / "thinker_mlx"
     if t_dir.exists():
         shutil.rmtree(t_dir)
@@ -96,13 +143,17 @@ def convert_thinker(src: Path, dst: Path, *, bits: int, group_size: int) -> None
             for p in src.iterdir():
                 if p.is_file() and p.name not in THINKER_EXCLUDED_FILES:
                     os.symlink(p.resolve(), tmp_p / p.name)
-            print(f"[convert] Quantizing Thinker -> {bits}-bit (group_size={group_size})...", flush=True)
+            print(
+                f"[convert] Quantizing Thinker -> {bits}-bit (output={output_bits}, group_size={group_size})...",
+                flush=True,
+            )
             lm_convert(
                 hf_path=str(tmp_p),
                 mlx_path=str(t_dir),
                 quantize=True,
                 q_bits=bits,
                 q_group_size=group_size,
+                quant_predicate=predicate,
             )
             # Normalize qwen3_5_text -> qwen3_5 in saved config.json for stock mlx_lm compatibility
             cfg_p = t_dir / "config.json"
@@ -401,8 +452,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Convert exported AmphionLive bundle to Apple Silicon MLX.")
     ap.add_argument("src", help="Source exported bundle dir (e.g. amphionlive-v4.3-1.7b or 4b)")
     ap.add_argument("dst", help="Destination MLX bundle dir")
-    ap.add_argument("--bits", type=int, default=4, choices=(4, 8, 16), help="Thinker quantization bits (default: 4)")
-    ap.add_argument("--group-size", type=int, default=64, help="Thinker quantization group size (default: 64)")
+    add_thinker_args(ap)
     ap.add_argument(
         "--talker-llm-bits",
         type=int,
@@ -415,6 +465,8 @@ def main() -> None:
     ap.add_argument("--skip-encoder", action="store_true")
     ap.add_argument("--skip-talker", action="store_true")
     args = ap.parse_args()
+    if not args.skip_thinker:
+        validate_output_bits(args.bits, args.output_bits)
 
     t0 = time.perf_counter()
     src = Path(args.src).expanduser().resolve()
@@ -433,7 +485,7 @@ def main() -> None:
         shutil.copytree((src / "voices").resolve(), v_dst)
 
     if not args.skip_thinker:
-        convert_thinker(src, dst, bits=args.bits, group_size=args.group_size)
+        convert_thinker(src, dst, bits=args.bits, group_size=args.group_size, output_bits=args.output_bits)
     if not args.skip_encoder:
         convert_encoder((src / "encoder").resolve(), dst)
     if not args.skip_talker:

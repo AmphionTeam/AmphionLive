@@ -535,6 +535,7 @@ def run_talker_only(args: argparse.Namespace) -> None:
 def run_full_or_incremental(args: argparse.Namespace) -> None:
     import convert as mac_convert
 
+    mac_convert.validate_output_bits(args.bits, args.output_bits)
     if not args.preset:
         raise ValueError("--preset (1.7b|4b|9b) is required unless --talker-only is set")
     if not args.adapter_repo and not args.adapter_dir:
@@ -611,8 +612,13 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
     _, yield_cfg = build_duplex_heads(adapter_dir, dst / "duplex_heads.safetensors")
 
     # 2. Quantize the released Thinker, or merge a LoRA checkpoint first.
+    def export_thinker(source: Path) -> None:
+        mac_convert.convert_thinker(
+            source, dst, bits=args.bits, group_size=args.group_size, output_bits=args.output_bits
+        )
+
     if merged:
-        mac_convert.convert_thinker(adapter_dir, dst, bits=args.bits, group_size=args.group_size)
+        export_thinker(adapter_dir)
     else:
         base_dir = resolve_repo_or_dir(base_spec, cache_dir=cache_dir, source=args.base_source)
         qwen3_tok = QWEN3_TOK_DIR if preset.use_qwen3_tok and QWEN3_TOK_DIR.is_dir() else None
@@ -626,7 +632,7 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
                 extract_qwen35_text=preset.extract_qwen35_text,
                 qwen3_tok_dir=qwen3_tok,
             )
-            mac_convert.convert_thinker(merged_dir, dst, bits=args.bits, group_size=args.group_size)
+            export_thinker(merged_dir)
 
     # 3. Encoder (reuse from --reuse-from, or convert from HF nvidia/nemotron-3.5-asr-streaming-0.6b)
     if args.encoder_dir or args.encoder_repo:
@@ -706,6 +712,8 @@ def run_full_or_incremental(args: argparse.Namespace) -> None:
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
+    import convert as mac_convert
+
     ap = argparse.ArgumentParser(
         description="Quantize merged AmphionLive checkpoints or LoRA adapters for Apple Silicon MLX."
     )
@@ -743,8 +751,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument("--sync-to", nargs="*", help="Existing MLX bundle dirs to update when using --talker-only")
 
-    ap.add_argument("--bits", type=int, default=4, choices=(4, 8, 16), help="Thinker quantization bits (default: 4)")
-    ap.add_argument("--group-size", type=int, default=64, help="Thinker quantization group size (default: 64)")
+    mac_convert.add_thinker_args(ap)
     ap.add_argument(
         "--talker-llm-bits",
         type=int,
