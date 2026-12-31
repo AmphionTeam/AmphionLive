@@ -5,6 +5,9 @@ import json
 from pathlib import Path
 
 HF_FILES = ('lora.safetensors', 'audio_proj.safetensors', 'heads.safetensors')
+# Distinct filename prevents a 1.0 loader from silently applying just one part of the recipe.
+PREVIEW_ADAPTER = 'duplex_lora.safetensors'
+PREVIEW_PROFILE = '1.1'
 HF_MODEL = 'model.safetensors'
 HF_MODEL_INDEX = 'model.safetensors.index.json'
 PROMPT_PROFILES = ('auto', 'training', 'reproduction', '9b_reproduction', '9b_deployment', '9b_override')
@@ -30,6 +33,10 @@ def resolve_prompt_profile(config, contract: dict, *, profile: str = 'auto') -> 
     if profile != 'auto':
         return profile
     size = released_thinker_size(config, contract)
+    if contract.get('amphionlive_version') == PREVIEW_PROFILE:
+        if size is None or size != contract.get('thinker_size'):
+            raise ValueError('AmphionLive 1.1 checkpoint and base model do not match')
+        return PREVIEW_PROFILE
     if size in ('0.6b', '1.7b', '4b'):
         return 'training'
     if size == '9b':
@@ -39,11 +46,13 @@ def resolve_prompt_profile(config, contract: dict, *, profile: str = 'auto') -> 
 
 
 def use_release_training_prompts(config, contract: dict, *, profile: str = 'auto') -> bool:
-    return resolve_prompt_profile(config, contract, profile=profile) in ('training', 'reproduction', '9b_reproduction')
+    return resolve_prompt_profile(config, contract, profile=profile) in ('training', 'reproduction', '9b_reproduction', PREVIEW_PROFILE)
 
 
 def checkpoint_files(checkpoint) -> tuple[str, str, str]:
     ckpt = Path(checkpoint)
+    if (ckpt / PREVIEW_ADAPTER).is_file():
+        return PREVIEW_ADAPTER, *HF_FILES[1:]
     if (ckpt / 'lm.pt').is_file():
         return 'lm.pt', 'audio_proj.pt', 'heads.pt'
     if (ckpt / 'lora.pt').is_file():
@@ -68,6 +77,13 @@ def validate_checkpoint(checkpoint) -> tuple[str, str, str]:
     ckpt = Path(checkpoint)
     files = checkpoint_files(ckpt)
     required = files
+    if files[0] == PREVIEW_ADAPTER:
+        cfg = checkpoint_metadata(ckpt)
+        if cfg.get('amphionlive_version') != PREVIEW_PROFILE:
+            raise ValueError(f'{ckpt}: expected 1.1 duplex_config.json for {PREVIEW_ADAPTER}')
+        required += ('tokenizer.json', 'tokenizer_config.json', 'chat_template.jinja')
+        if cfg['merge']['lower_asr']:
+            required += ('asr_lower.safetensors',)
     if files[0] in (HF_MODEL, HF_MODEL_INDEX):
         required += ('config.json', 'tokenizer.json', 'tokenizer_config.json')
     if files[0] == HF_MODEL_INDEX:
@@ -105,7 +121,32 @@ def checkpoint_metadata(checkpoint) -> dict:
     path = ckpt / 'duplex_config.json'
     if path.is_file():
         metadata.update(json.loads(path.read_text(encoding='utf-8')))
+    if metadata.get('amphionlive_version') == PREVIEW_PROFILE:
+        if checkpoint_files(ckpt)[0] != PREVIEW_ADAPTER:
+            raise FileNotFoundError(f'{ckpt}: missing {PREVIEW_ADAPTER}')
+        validate_preview_config(metadata)
     return metadata
+
+
+def validate_preview_config(meta: dict) -> None:
+    if meta.get('thinker_size') not in ('0.6b', '1.7b', '4b', '9b'):
+        raise ValueError('Unsupported 1.1 Thinker size')
+    if meta.get('frontend_contract_sha256') != RELEASE_FRONTEND_CONTRACT_SHA256:
+        raise ValueError('AmphionLive 1.1 requires the released frontend contract')
+    if meta.get('thinker_lora') != {'rank': 64, 'alpha': 32}:
+        raise ValueError('Unexpected rank or alpha for the 1.1 adapters')
+    merge = meta.get('merge')
+    if not isinstance(merge, dict) or set(merge) != {'lower_asr', 'middle_base', 'writer_base'}:
+        raise ValueError('Invalid 1.1 merge configuration')
+    for key, value in merge.items():
+        if type(value) not in (int, float) or not 0 <= value <= 1:
+            raise ValueError(f'Invalid 1.1 merge coefficient {key}')
+    if merge['middle_base'] and (merge['lower_asr'] or merge['writer_base']):
+        raise ValueError('The middle-layer and two-stream recipes are mutually exclusive')
+    if merge['lower_asr'] and not merge['writer_base']:
+        raise ValueError('An ASR controller needs a separate writer')
+    if meta.get('word_sampler') != '1.1':
+        raise ValueError('Unsupported word sampler')
 
 
 def read_hf_heads(path, *, metadata_only: bool = False) -> dict:

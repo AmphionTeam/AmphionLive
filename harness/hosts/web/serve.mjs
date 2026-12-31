@@ -49,6 +49,7 @@ If AmphionLive already runs on the port, open that page instead.
                    ws://127.0.0.1:8765); its key, if it takes one, in AMPHIONLIVE_MODEL_KEY
   --prompt-profile <auto|training|reproduction|9b_reproduction|9b_deployment>
                    Prompt preview for the model server (use training for 1.7B / 4B, default: auto)
+                   For private 1.1 models select 1.1-0.6b, 1.1-1.7b, 1.1-4b or 1.1-9b
   --dsh            Select local DSH for delegation in the authenticated tab at launch
   --no-open        Do not open a browser
   -h, --help       Show this help`);

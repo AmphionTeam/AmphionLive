@@ -80,7 +80,7 @@ from amphionlive1.idle import PostReplyIdle, listening
 from amphionlive1.voice_clone import save_voice_sample
 from amphionlive1.layout import DOTS_SR, MimoSessionLayout, add_prompt_profile_argument, checkpoint_contract, session_context
 from amphionlive1.long_session import Policy, SingleLongSession, add_long_arguments
-from amphionlive1.checkpoint import resolve_prompt_profile, validate_checkpoint
+from amphionlive1.checkpoint import PREVIEW_ADAPTER, checkpoint_files, resolve_prompt_profile, validate_checkpoint
 from amphionlive1.model import load_model
 from amphionlive1.yield_head import YIELD_READOUTS, null_logit_penalty
 from amphionlive1.talker import (ProcessTalker, add_initial_silence_argument, add_reply_overlap_arguments,
@@ -202,6 +202,8 @@ class Server:
             self.talker = ProcessTalker(cfg, args.checkpoint, args.voice_ref, eos_threshold=args.eos_threshold,
                                         optimize=args.dots_optimize, warmup_patches=args.warmup_patches,
                                         cpu_threads=args.cpu_threads)
+        if checkpoint_files(args.checkpoint)[0] == PREVIEW_ADAPTER:
+            raise ValueError('AmphionLive 1.1 requires amphionlive1.batched_server, also for --max-sessions 1')
         self.model, tokenizer = load_model(cfg, args.checkpoint, self.device, with_dots=args.talker == 'inline')
         self.contract, _ = checkpoint_contract(args.checkpoint)
         prompt_profile = resolve_prompt_profile(

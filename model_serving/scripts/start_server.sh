@@ -32,7 +32,17 @@ if ss -ltn 2>/dev/null | grep -q "127.0.0.1:$PORT "; then
 fi
 
 cd "$ROOT"
+server=(amphionlive1.server)
+if [[ -f "$CKPT/duplex_lora.safetensors" ]]; then
+  config="runs/$(basename -- "$CKPT").yaml"
+  if [[ ! -f "$config" ]]; then
+    echo "missing $config: run CKPT=\"$CKPT\" bash scripts/setup_env.sh for this preview" >&2
+    exit 1
+  fi
+  server=(amphionlive1.batched_server --config "$config" --max-sessions 1 --prompt-profile auto
+          --voice-ref voices/serena_en_ref_16k.wav --talker-mode process --talker-procs 1 --batched-dots --batched-dit)
+fi
 CUDA_VISIBLE_DEVICES="$GPU" PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}" setsid nohup "$PY" -W ignore \
-  -m amphionlive1.server --checkpoint "$CKPT" --port "$PORT" "$@" > "$LOG" 2>&1 < /dev/null &
+  -m "${server[@]}" --checkpoint "$CKPT" --port "$PORT" "$@" > "$LOG" 2>&1 < /dev/null &
 echo "pid $! port $PORT gpu $GPU"
 echo "log $LOG   (ready when it prints: listening on ws://127.0.0.1:$PORT)"

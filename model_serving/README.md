@@ -85,6 +85,60 @@ Open the printed URL for a live Q&A call. To connect Pi, Claude Code, Codex CLI,
 instead, see [6. Connect a client](#6-connect-a-client) (end the browser call first on the
 single-session server).
 
+### AmphionLive 1.1 preview checkpoints
+
+The `amphionlive1.1` branch can also serve private 1.1 adapters. Access to the
+corresponding Hub repository is required. Use the branch revision listed on the
+model card. From `model_serving/`, download the shared encoder and Talker
+as above, then run these commands with a Hub account that has read access.
+
+```bash
+SIZE=4B        # 0.6B, 1.7B, 4B or 9B
+export CKPT="weights/AmphionLive-1.1-$SIZE"
+hf download "AmphionLive/AmphionLive-1.1-$SIZE" --local-dir "$CKPT"
+bash scripts/setup_env.sh
+conda activate ./.env
+bash scripts/start_server.sh
+```
+
+Setup fetches the pinned text base into the Hugging Face cache. Set
+`PREVIEW_BASE=/path/to/base` to reuse a local copy. Setup checks the weight
+hashes and the saved prompts and writes a per-checkpoint YAML under `runs/`.
+Use a separate directory for each checkpoint. The preview uses the batched
+server with one session by default. Some variants maintain a second language
+state for reply words, so the 1.0 memory measurements below do not apply.
+
+With `--prompt-profile auto`, the 1.1 marker in `duplex_config.json` selects
+[the size-specific defaults](config/prompts/1.1.json) for calls with tools.
+Plain Q&A keeps its existing instruction. A session that supplies its own
+`instructions` with `base_prompt: false` keeps full control of the prompt.
+Released 1.0 checkpoints retain their existing defaults.
+
+**Sizing a 1.1 server.** The measurements below apply to released 1.0 models.
+Start with one session. If `merge.writer_base` in `duplex_config.json` is
+positive, each call uses two language states. The controller and reply
+writer share model weights but keep separate caches. A batch of three
+calls can therefore use six language rows. Single-state variants use one
+row per call. Before raising `--max-sessions`, test simultaneous replies
+on the target GPU and check playback gaps, time to first audio and peak
+memory. The session limit alone tells you how many calls the server admits.
+
+For the optional browser **prompt preview** before a call, pass the matching
+`--prompt-profile` to `harness/hosts/web/serve.mjs`. Choose `1.1-0.6b`,
+`1.1-1.7b`, `1.1-4b` or `1.1-9b`. This flag only controls what the browser
+shows before it connects. Leave the model server on `auto`. To verify a
+call's final prompt, send `show_prompt: true` in `session.start` and inspect
+`system_prompt` and `tools` in `session.ready`.
+
+When testing a typed turn directly over WebSocket, send the same reply flag
+as the web client. Keep streaming 80 ms microphone frames, including silence
+when muted. Use `mode: "qa"` for a conversation without tools, or handle
+`tool_call` events when using delegation.
+
+```json
+{"type":"input.text","role":"user","text":"Say hello in English.","respond":true}
+```
+
 ## 1. GPU requirements and sizing
 
 - **Hardware:** Linux with one BF16-capable NVIDIA GPU visible to PyTorch, ≥ 4 fast CPU
@@ -341,8 +395,9 @@ python -m amphionlive1.batched_server --checkpoint "$CKPT" \
 
 ### Training prompts and benchmark reproduction
 
-With `--prompt-profile auto`, both servers choose a profile from the Thinker architecture
-and contract ([config/README.md](config/README.md)):
+For released 1.0 checkpoints, both servers choose the `auto` profile from the Thinker
+architecture and contract ([config/README.md](config/README.md)). For private 1.1
+checkpoints, see [the preview setup](#amphionlive-11-preview-checkpoints).
 
 | Profile | Selection and source |
 | --- | --- |

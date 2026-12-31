@@ -55,7 +55,8 @@ class _Graph:
 
 class BatchedThinker:
     def __init__(self, model, *, max_rows: int = 64, max_len: int = 16384, len_buckets=None,
-                 row_buckets=ROW_BUCKETS, cuda_graph: bool = True, fused: Optional[bool] = None):
+                 row_buckets=ROW_BUCKETS, cuda_graph: bool = True, fused: Optional[bool] = None,
+                 cache_view=None):
         self.model = model
         self.causal = model._causal()
         self.lm = self.causal.model
@@ -78,8 +79,14 @@ class BatchedThinker:
         dtype = self.causal.get_input_embeddings().weight.dtype     # bf16 served; fp32 in the CPU tests
         R, L = self.max_rows, self.max_len
         self.K, self.V, self.conv, self.rec = {}, {}, {}, {}
+        if cache_view is not None:
+            source, rows = cache_view
         for i, kind in enumerate(self.types):
-            if kind == 'full_attention':
+            if cache_view is not None:
+                # A view of interleaved controller/writer rows. Allocate the backing cache only once.
+                for name in (('K', 'V') if kind == 'full_attention' else ('conv', 'rec')):
+                    getattr(self, name)[i] = getattr(source, name)[i][rows]
+            elif kind == 'full_attention':
                 self.K[i] = torch.zeros(R, self.n_kv, L, self.head_dim, dtype=dtype, device=self.device)
                 self.V[i] = torch.zeros_like(self.K[i])
             else:
@@ -97,6 +104,9 @@ class BatchedThinker:
         self.pos = [0] * R                      # host copy of each row's slot count
         # RoPE position = slot + rope_off[row]: 0 unless the row's middle was evicted (``evict``, an experiment).
         self.rope_off = torch.zeros(R, dtype=torch.long, device=self.device)
+        if cache_view is not None:
+            self.zhist = source.zhist[rows]
+            self.rope_off = source.rope_off[rows]
         self.yield_emb = model.control_embedding.weight[dx.YIELD_SLOT]
         self.pad_id = model.pad_id
         enc_dim = model.thinker.audio_proj.norm.normalized_shape[0]
@@ -290,7 +300,7 @@ class BatchedThinker:
     def _autocast(self):
         return torch.autocast(self.device.type, dtype=CUDA_DTYPE, enabled=self.device.type == 'cuda')
 
-    def _step_body(self, b: int, Lb: int):
+    def _step_body(self, b: int, Lb: int, *, return_logits: bool = False):
         """One slot for rows 0..b-1 over slots [0, Lb); reads the ``in_*`` buffers. Returns (token, alt, margin,
         yield prob, hidden)."""
         model, embed = self.model, self.causal.get_input_embeddings()
@@ -326,6 +336,8 @@ class BatchedThinker:
             alt = others.argmax(-1)
             margin = pad.float() - others.gather(1, alt[:, None])[:, 0]
             yprob = model.control_head(hidden.to(model.control_head.weight.dtype))[:, dx.YIELD_SLOT].sigmoid().float()
+        if return_logits:
+            return token, alt, margin, yprob, hidden, logits
         return token, alt, margin, yprob, hidden
 
     def _attn_step(self, attn, i, b, Lb, x, cos, sin, mask):

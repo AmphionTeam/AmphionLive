@@ -156,3 +156,29 @@ it('refuses what the server refuses', async () => {
     expect(() => assemblePrompt(training, {mode: 'delegation', sceneInstructions})).toThrow(/scene_instructions/);
   }
 });
+
+it('previews only the selected 1.1 tool instructions and keeps a caller override intact', async () => {
+  const config = JSON.parse(readFileSync('model_serving/config/prompts/1.1.json', 'utf8'));
+  for (const size of ['0.6b', '1.7b', '4b', '9b']) {
+    const served = await servingPrompts(undefined, '1.1-' + size);
+    const release = await servingPrompts(undefined, size === '9b' ? '9b_reproduction' : 'training');
+    expect(usesTrainedSchema(served.profile)).toBe(true);
+    const prompts = config.profiles[config.sizes[size]];
+    for (const language of ['en', 'zh']) {
+      const plan = {mode: 'delegation', language};
+      const initial = assemblePrompt(served, plan);
+      expect(initial.systemPrompt).toBe(prompts.delegation[language]);
+      expect(initial.tools).toEqual(assemblePrompt(release, plan).tools);
+      const scene = {...plan, sessionTools: [{name: 'dial', description: 'Call', parameters: {type: 'object'}}],
+        withoutTools: ['delegate']};
+      expect(assemblePrompt(served, scene).systemPrompt).toBe(prompts.tool_call[language]);
+      expect(assemblePrompt(served, {...scene, instructions: 'New rule.'}).systemPrompt)
+        .toBe(prompts.tool_call[language] + '\n\nNew rule.');
+      expect(assemblePrompt(served, {...plan, instructions: 'Story', basePrompt: false}).systemPrompt).toBe('Story');
+      const qa = {mode: 'qa', language};
+      expect(assemblePrompt(served, qa)).toEqual(assemblePrompt(release, qa));
+    }
+  }
+  expect(await servingPrompts('frontend_contract_v3.json', '1.1-4b')).toBeUndefined();
+  expect(await servingPrompts(undefined, '1.1-8b')).toBeUndefined();
+});

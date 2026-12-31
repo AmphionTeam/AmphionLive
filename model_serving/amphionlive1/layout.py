@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 from typing import Optional
 
-from amphionlive1.checkpoint import PROMPT_PROFILES, checkpoint_metadata
+from amphionlive1.checkpoint import PREVIEW_PROFILE, PROMPT_PROFILES, checkpoint_metadata
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_PATH = REPO_ROOT / 'config/frontend_contract.json'
@@ -62,6 +62,8 @@ def checkpoint_contract(checkpoint) -> tuple[dict, Path]:
     recorded = cfg.get('frontend_contract_sha256')
     if recorded and recorded != contract['sha256']:
         raise ValueError(f'{cfg_path}: trained on frontend contract {recorded}, {path} is {contract["sha256"]}')
+    if cfg.get('amphionlive_version') == PREVIEW_PROFILE:
+        contract = dict(contract, amphionlive_version=PREVIEW_PROFILE, thinker_size=cfg['thinker_size'])
     return contract, path
 
 
@@ -80,7 +82,7 @@ NINE_B_PROFILES = ('9b_reproduction', '9b_deployment', '9b_override')
 
 def add_prompt_profile_argument(parser):
     parser.add_argument('--prompt-profile', choices=PROMPT_PROFILES, default='auto',
-                        help='auto selects training for released 0.6B/1.7B/4B and 9b_reproduction for 9B')
+                        help='auto selects training for released 0.6B/1.7B/4B and 9b_reproduction for 1.0-9B, or 1.1 for marked previews')
 
 
 def saved_memories_block(notes: list[str]) -> str:
@@ -210,9 +212,15 @@ class MimoSessionLayout:
         self.assistant_instructions = assistant_instructions.strip()
         self.qa_assistant_prompt = bool(qa_assistant_prompt)
         self.training_prompts = (training_prompts if prompt_profile is None
-                                 else prompt_profile in ('training', 'reproduction', '9b_reproduction'))
+                                 else prompt_profile in ('training', 'reproduction', '9b_reproduction', PREVIEW_PROFILE))
         self.prompt_profile = prompt_profile
-        trained_schema = prompt_profile in ('training', *NINE_B_PROFILES)
+        self.preview_prompts = {}
+        if prompt_profile == PREVIEW_PROFILE:
+            if self.contract.get('amphionlive_version') != PREVIEW_PROFILE:
+                raise ValueError('The 1.1 profile requires a matching checkpoint')
+            options = json.loads((PROMPTS_PATH / '1.1.json').read_text(encoding='utf-8'))
+            self.preview_prompts = options['profiles'][options['sizes'][self.contract['thinker_size']]]
+        trained_schema = prompt_profile in ('training', *NINE_B_PROFILES, PREVIEW_PROFILE)
         # The default training block includes the definition for format parity only.
         # Saved notes and memory operations require an explicit opt-in.
         self.memory_disabled = trained_schema and memory_tool is not True
@@ -239,11 +247,15 @@ class MimoSessionLayout:
         return _assistant_system_text(self.contract, language, memories)
 
     def _training_prompt(self, case: str, language: str) -> str:
+        if self.prompt_profile == PREVIEW_PROFILE and case in self.preview_prompts:
+            return self.preview_prompts[case][language]
         localized = REPRODUCTION_9B_PROMPTS.get(case) if self.prompt_profile == '9b_reproduction' else None
         field = REPRODUCTION_PROMPT_FIELDS[case]
         prompt = localized[language] if localized else self.contract.get(
             field, self.contract[REPRODUCTION_PROMPT_FIELDS['qa']])
-        if self.prompt_profile == 'training' and language == 'zh':
+        # Keep each size's standalone QA behavior when the preview has no override for this case.
+        dense_preview = self.prompt_profile == PREVIEW_PROFILE and self.contract['thinker_size'] != '9b'
+        if language == 'zh' and (self.prompt_profile == 'training' or dense_preview):
             prompt = TRAINING_ZH.get(prompt, prompt)
         return prompt
 
@@ -260,6 +272,13 @@ class MimoSessionLayout:
             # Older clients transmit their scene rules in the legacy notes field.
             scene_instructions = ''
         if instructions:
+            if getattr(self, 'prompt_profile', None) == PREVIEW_PROFILE:
+                if not base_prompt:
+                    return instructions
+                case = 'tool_call' if without_delegate else 'delegation'
+                if mode == 'qa' and not self.qa_assistant_prompt:
+                    case = 'qa'
+                return self._training_prompt(case, language) + '\n\n' + instructions
             if getattr(self, 'prompt_profile', None) in ('training', *NINE_B_PROFILES):
                 memories = ()
             return f'{frontend_system_text(memories, self.contract)}\n\n{instructions}' if base_prompt else instructions

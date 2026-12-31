@@ -364,8 +364,14 @@ class BatchedSession(ReplyTiming):
 
     def tool_input(self) -> dict:
         forced = self.tool.get('forced')
-        return {'row': self.row, 'token': forced[0] if forced else self.tool['last'], 'yield_in': False, 'user': None,
-                'closed': False, 'bias': float('-inf') if self.tool.get('word_step') else 0.0}
+        row = {'row': self.row, 'token': forced[0] if forced else self.tool['last'], 'yield_in': False, 'user': None,
+               'closed': False, 'bias': float('-inf') if self.tool.get('word_step') else 0.0}
+        if hasattr(getattr(self.model, 'thinker', None), 'preview_writer'):
+            if 'call' in self.tool:
+                row['tool_payload'] = True
+            else:
+                row['header_step'] = 'word' if self.tool.get('word_step') else 'forced'
+        return row
 
     def tool_output(self, token: int) -> list[dict]:
         tool = self.tool
@@ -568,13 +574,19 @@ class Engine:
         self.draining = False     # before a restart: open calls go on, no new one (a standby takes them)
         self.device = model._causal().get_input_embeddings().weight.device
         self.max_sessions = int(max_sessions)
-        self.thinker = BatchedThinker(model, max_rows=self.max_sessions, max_len=max_slots, len_buckets=len_buckets,
-                                      cuda_graph=cuda_graph)
+        thinker_class = BatchedThinker
+        if hasattr(model.thinker, 'preview_writer'):
+            from amphionlive1.preview_thinker import PreviewThinker
+
+            thinker_class = PreviewThinker
+        self.thinker = thinker_class(model, max_rows=self.max_sessions, max_len=max_slots, len_buckets=len_buckets,
+                                     cuda_graph=cuda_graph)
         self.native_listening = None
         if native_listening_threshold is not None:
             from amphionlive1.native_listening import NativeListening
-            listening_thinker = BatchedThinker(model, max_rows=self.max_sessions, max_len=max_slots,
-                                               len_buckets=len_buckets, cuda_graph=cuda_graph)
+            # Promoting a listening snapshot must also restore a preview's reply writer.
+            listening_thinker = thinker_class(model, max_rows=self.max_sessions, max_len=max_slots,
+                                              len_buckets=len_buckets, cuda_graph=cuda_graph)
             self.native_listening = NativeListening(listening_thinker, threshold=native_listening_threshold,
                                                     resume_pad_bias=native_resume_pad_bias,
                                                     settling_frames=native_settling_frames)

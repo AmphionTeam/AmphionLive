@@ -37,7 +37,8 @@ export function promptTemplate() {
 }
 
 export function usesTrainedSchema(profile) {
-  return ['training', '9b_reproduction', '9b_deployment', '9b_override'].includes(profile);
+  return ['training', '9b_reproduction', '9b_deployment', '9b_override'].includes(profile)
+    || /^1\.1-(0\.6|1\.7|4|9)b$/.test(profile);
 }
 
 /** layout._frontend_tools: the contract's tool schemas, with the delegate override in context. */
@@ -110,17 +111,26 @@ export function assemblePrompt(served, plan) {
     throw new Error('without_tools must name contract tools and accompany session_tools');
   const plainQA = mode === 'qa' && !plan.qaAssistantPrompt;
 
+  const toolMode = without.includes('delegate') ? 'tool_call' : 'delegation';
+  const promptCase = plainQA ? 'qa' : toolMode;
   let systemPrompt;
-  if (instructions) {
+  if (served.preview && (instructions || mode === 'delegation' || plainQA)) {
+    const canonical = contract[served.reproduction[promptCase]];
+    const base = served.preview[promptCase]?.[language]
+      ?? (language === 'zh' ? served.trainingZh?.[canonical] : undefined) ?? canonical;
+    if (instructions) {
+      systemPrompt = basePrompt ? `${base}\n\n${instructions}` : instructions;
+    } else {
+      systemPrompt = plainQA ? base : withMemories(base, memories);
+    }
+  } else if (instructions) {
     systemPrompt = basePrompt ? `${withMemories(contract.system_prompt, memories)}\n\n${instructions}` : instructions;
   } else {
     const v51 = contract.protocol === 'duplex_v5_1';
     const reproduce = served.profile === 'auto' ? v51
       : training || ['reproduction', '9b_reproduction'].includes(served.profile);
-    const toolMode = without.includes('delegate') ? 'tool_call' : 'delegation';
     let base;
     if (reproduce && (mode === 'delegation' || plainQA)) {
-      const promptCase = plainQA ? 'qa' : toolMode;
       const field = served.reproduction[promptCase];
       const localized = served.profile === '9b_reproduction' ? served.nineBReproduction[promptCase] : undefined;
       const canonical = contract[field] ?? contract[served.reproduction.qa];
@@ -134,11 +144,14 @@ export function assemblePrompt(served, plan) {
     } else {
       base = assistantSystemText(contract, language, memories, served.legacyAssistant);
     }
+    systemPrompt = base;
+  }
+  if (!instructions) {
     const scene = ignoreMemories && mode === 'delegation' && plan.sceneInstructions !== undefined ? plan.sceneInstructions : '';
     if (typeof scene !== 'string' || [...scene].length > 12000)
       throw new Error('scene_instructions must be text of at most 12000 characters');
     const guidelines = [plan.assistantInstructions, plan.accountInstructions, scene].filter(Boolean).join('\n\n');
-    systemPrompt = base + (guidelines ? `\n\nConversation guidelines:\n${guidelines}` : '');
+    systemPrompt += (guidelines ? `\n\nConversation guidelines:\n${guidelines}` : '');
   }
 
   const showMemory = plan.memoryTool ?? (trainedSchema && mode === 'delegation' && !instructions);

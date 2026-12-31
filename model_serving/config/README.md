@@ -4,7 +4,14 @@ Prompt profiles, frontend contracts, and tool-list rules shared across AmphionLi
 native GPU serving and Apple Silicon MLX bundles.
 
 All four released checkpoints name the same [training frontend contract](frontend_contract_v5_1.json).
-Both native servers select a profile from the Thinker architecture and verified contract.
+For 1.0, both native servers select a profile from the Thinker architecture and verified contract.
+
+For [private 1.1 checkpoints](../README.md#amphionlive-11-preview-checkpoints),
+the batched server selects the [1.1 defaults](prompts/1.1.json) only when
+`duplex_config.json` marks the checkpoint as 1.1 and the size matches.
+Delegation and tool-only sessions use separate English and Mandarin instructions.
+Standalone Q&A keeps the corresponding size's original default. The client can
+append instructions or replace the entire prompt with `base_prompt: false`.
 MLX shares the tool policy for verified release bundles and keeps the 9B bundle's localized system text.
 
 | Native serving | Prompt config |

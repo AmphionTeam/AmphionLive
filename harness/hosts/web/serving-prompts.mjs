@@ -6,7 +6,8 @@ import {fileURLToPath} from 'node:url';
 
 const CONFIG = fileURLToPath(new URL('../../../model_serving/config/', import.meta.url));
 const CONTRACTS = ['frontend_contract.json', 'frontend_contract_v3.json', 'frontend_contract_v5.json', 'frontend_contract_v5_1.json'];
-export const PROMPT_PROFILES = ['auto', 'training', 'reproduction', '9b_reproduction', '9b_deployment', '9b_override'];
+const PREVIEWS = ['1.1-0.6b', '1.1-1.7b', '1.1-4b', '1.1-9b'];
+export const PROMPT_PROFILES = ['auto', 'training', 'reproduction', '9b_reproduction', '9b_deployment', '9b_override', ...PREVIEWS];
 
 /** The checkpoint contract and prompt profile to preview, or undefined in a standalone copy of the web client. */
 export async function servingPrompts(contract = 'frontend_contract_v5_1.json', profile = 'auto') {
@@ -14,14 +15,22 @@ export async function servingPrompts(contract = 'frontend_contract_v5_1.json', p
   try {
     const contracts = Object.fromEntries(await Promise.all(CONTRACTS.map(async name => [name, await read(name)])));
     if (!Object.hasOwn(contracts, contract) || !PROMPT_PROFILES.includes(profile)) return undefined;
+    let preview;
+    const size = PREVIEWS.includes(profile) ? profile.slice(4) : undefined;
+    if (size) {
+      if (contract !== 'frontend_contract_v5_1.json') return undefined;
+      const variants = await read('prompts/1.1.json');
+      preview = variants.profiles[variants.sizes[size]];
+      if (!preview) return undefined;
+    }
     const [reproduction, nineBReproduction, nineBOverride, legacyAssistant, trainingZh] = await Promise.all([
       read('prompts/reproduction.json'), read('prompts/9b_reproduction.json'),
       read('prompts/9b_deployment.json'), read('prompts/legacy_assistant.json'),
-      profile === 'training' ? read('prompts/mlx/system_prompts_zh.json') : undefined,
+      profile === 'training' || (size && size !== '9b') ? read('prompts/mlx/system_prompts_zh.json') : undefined,
     ]);
     const selected = profile === '9b_override' ? '9b_deployment' : profile;
     return {default: contract, profile: selected, contracts, reproduction, nineBReproduction, nineBOverride,
-      legacyAssistant, trainingZh};
+      legacyAssistant, trainingZh, ...(preview ? {preview} : {})};
   } catch {
     return undefined;
   }

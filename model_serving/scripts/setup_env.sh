@@ -62,6 +62,16 @@ git -C third_party/dots.tts checkout -q b65ca71
 check_args=()
 if [[ -n "${CKPT:-}" ]]; then
   check_args+=(--checkpoint "$CKPT")
+  if [[ -f "$CKPT/duplex_lora.safetensors" ]]; then
+    mkdir -p runs
+    preview_cfg="runs/$(basename -- "$CKPT").yaml"
+    base_args=()
+    if [[ -n "${PREVIEW_BASE:-}" ]]; then
+      base_args+=(--base "$PREVIEW_BASE")
+    fi
+    "$PY" -m amphionlive1.prepare_preview --checkpoint "$CKPT" --output "$preview_cfg" "${base_args[@]}"
+    check_args+=(--config "$preview_cfg")
+  fi
 fi
 "$PY" scripts/check_env.py "${check_args[@]}"
 echo

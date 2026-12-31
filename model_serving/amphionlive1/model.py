@@ -32,7 +32,8 @@ from amphionlive1 import fused_norm
 from amphionlive1.encoder import ENCODER_DIM, NemotronStreamingEncoder
 from amphionlive1.interleave_config import interleave_config
 from amphionlive1.checkpoint import (
-    HF_FILES, checkpoint_files, checkpoint_metadata, is_merged_hf_checkpoint, read_hf_heads, validate_checkpoint,
+    HF_FILES, PREVIEW_ADAPTER, checkpoint_files, checkpoint_metadata, is_merged_hf_checkpoint, read_hf_heads,
+    validate_checkpoint,
 )
 from amphionlive1.yield_head import CausalAudioYieldHead, audio_yield_is_banded, validate_audio_yield_checkpoint
 
@@ -410,6 +411,17 @@ def load_thinker_weights(thinker: 'Thinker', ckpt: Path, cfg: dict, device) -> N
         settings = meta.get('thinker_lora')
         if not settings:
             raise ValueError(f'{ckpt}: missing thinker_lora settings in duplex_config.json')
+        if thinker_file == PREVIEW_ADAPTER:
+            from amphionlive1.preview_weights import merge_preview
+
+            if cfg.get('thinker_base') not in (None, 'pretrained') or meta.get('init_from'):
+                raise ValueError('AmphionLive 1.1 expects its original pretrained language model')
+            live = load_file(ckpt / thinker_file)
+            asr = load_file(ckpt / 'asr_lower.safetensors') if meta['merge']['lower_asr'] else {}
+            thinker.to(device)
+            thinker.preview_writer = merge_preview(thinker.lm, live, asr, meta)
+            print(f'[model] AmphionLive 1.1 {meta["thinker_size"]} {meta["merge"]}', flush=True)
+            return
         base = None
         if not hf_export or cfg.get('thinker_base') or meta.get('init_from'):
             base = thinker_lora_base(meta, cfg)
@@ -429,17 +441,19 @@ def load_thinker_weights(thinker: 'Thinker', ckpt: Path, cfg: dict, device) -> N
 def load_thinker_tokenizer(cfg: dict, checkpoint=None):
     from transformers import AutoTokenizer
 
-    merged = checkpoint is not None and is_merged_hf_checkpoint(checkpoint)
-    tokenizer = AutoTokenizer.from_pretrained(thinker_model_path(cfg, checkpoint), local_files_only=merged)
+    bundled = checkpoint is not None and (is_merged_hf_checkpoint(checkpoint)
+                                          or checkpoint_files(checkpoint)[0] == PREVIEW_ADAPTER)
+    tokenizer = AutoTokenizer.from_pretrained(str(checkpoint) if bundled else thinker_model_path(cfg, checkpoint),
+                                              local_files_only=bundled)
     # Dense Qwen3 was trained with these tokens in its unused vocabulary rows and MiMo's chat template.
     audio_tokens = ['<|audio_start|>', '<|audio_end|>', '<|audio_pad|>']
     if any(tokenizer.convert_tokens_to_ids(token) in (None, tokenizer.unk_token_id) for token in audio_tokens):
-        if merged:
+        if bundled:
             raise ValueError(f'{checkpoint}: merged Thinker tokenizer is missing the audio tokens')
         tokenizer.add_tokens(audio_tokens, special_tokens=True)
         template_source = cfg.get('mimo_template_tokenizer', 'XiaomiMiMo/MiMo-V2.6-Distill-Qwen-9B')
         tokenizer.chat_template = AutoTokenizer.from_pretrained(template_source).get_chat_template()
-    if merged:
+    if bundled:
         tokenizer.get_chat_template()  # Fail at startup if the bundled template is missing.
     return tokenizer
 
