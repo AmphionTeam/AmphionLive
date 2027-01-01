@@ -16,24 +16,32 @@ it('shows localized, scene-specific examples in both languages', () => {
     expect(zh.tips.length).toBeGreaterThanOrEqual(4);
     for (const {tips} of [en, zh]) expect(new Set(tips).size).toBe(tips.length);
     for (const tip of zh.tips) expect(tip).toMatch(/\p{Script=Han}/u);
-    expect(zh.tips.every(t => !t.includes('切换到'))).toBe(true);
+    if (id !== 'normal') expect(zh.tips.every(t => !t.includes('切换到'))).toBe(true);
   }
   expect(sceneGuide('fourhz', 'en').tips.join(' ')).toContain('three screens');
   expect(sceneGuide('robot-yard', 'zh').tips.join(' ')).toContain('守卫');
   expect(sceneGuide('voice-cloning', 'zh').tips.join(' ')).toContain('声音');
 });
 
-it('offers persona-specific ideas in general calls and adds live lookups only with an agent', () => {
+it('offers persona-specific ideas in general calls and adds coding examples only with an agent', () => {
   for (const lang of ['en', 'zh']) {
     const groups = new Set();
     for (const id of ['open', 'romantic', 'custom', 'unhinged']) {
       const plain = sceneGuide('normal', lang, false, id);
       const connected = sceneGuide('normal', lang, true, id);
       expect(plain.tips.length).toBeGreaterThanOrEqual(4);
-      expect(plain.fixedTipCount).toBeUndefined();
-      if (id === 'open') expect(connected.tips.length).toBeGreaterThan(plain.tips.length);
-      else expect(connected.tips).toEqual(plain.tips);
-      expect(connected.tips.slice(0, plain.tips.length)).toEqual(plain.tips);
+      if (id === 'open') {
+        expect(plain.fixedTipCount).toBe(2);
+        expect(connected.fixedTipCount).toBe(2);
+        expect(plain.tips.slice(0, 2)).toEqual(lang === 'zh'
+          ? ['请介绍一下你自己', '请打开 AmphionLive 的关于页面']
+          : ['Please introduce yourself', 'Please open the About page']);
+        expect(connected.tips.slice(0, 2)).toEqual(plain.tips.slice(0, 2));
+        expect(connected.tips.slice(4)).toEqual(plain.tips.slice(2));
+      } else {
+        expect(plain.fixedTipCount).toBeUndefined();
+        expect(connected.tips).toEqual(plain.tips);
+      }
       expect(new Set(connected.tips).size).toBe(connected.tips.length);
       expect(sceneGuide('normal', lang, true, id).tips).toBe(connected.tips);
       expect(sceneGuide('order', lang, true, id).tips).toBe(sceneGuide('order', lang).tips);

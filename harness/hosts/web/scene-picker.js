@@ -8,29 +8,31 @@ function labelledScene(iconName, en, zh) {
 export const SCENE_GUIDES = {
   normal: labelledScene('mic',
     ['General call', 'Ask a question or give the assistant a task',
-      'I missed my train. Convince me this is the best thing that happened today.',
-      'Help me say no to a friend without making it awkward.',
-      'The interview starts in a minute. Hype me up like my best friend.',
-      'I just got dumped at the zoo. Cheer me up without leaving the penguins.',
-      'I’ve been staring at a blank page for an hour. Give me a ridiculous first line.',
-      'Tell me a tiny secret, then I’ll trade you one.',
-      'I turned thirty this morning. Propose a toast that would make my grandpa laugh.',
-      'It’s my first day on Earth. Explain why humans put candles in a cake and then blow them out.',
-      'Give me a terrible excuse for showing up to a wedding in pajamas.',
-      'My new neighbor is a ghost. What should I bring to dinner?',
-      'Be my English coach. Ask me one question about my weekend.',
-      'The moon owes me money. How should I ask for it back?'],
+      'Please introduce yourself',
+      'Please open the About page',
+      'Plan a two-day weekend in Los Angeles with one museum and one outdoor stop.',
+      'Check tomorrow’s weather in San Francisco. Will I need a jacket?',
+      'Who finished in the top three at the latest Formula 1 Grand Prix?',
+      'Find three free things to do in Seattle this weekend.',
+      'What time is 9 a.m. in San Francisco in Tokyo next Monday?',
+      'Compare the train and bus from Boston to New York for a Friday evening trip.',
+      'Summarize the text I paste into three points and list the action items.',
+      'Suggest a vegetarian dinner I can make in 30 minutes with chickpeas and spinach.',
+      'Draft a short email asking to move a Monday meeting to Wednesday.',
+      'Switch to the 4Hz Web Browsing scene.'],
     ['普通通话', '提问，或交给助手一项任务',
-      '咱俩兜里只剩五十块，在陌生城市还有六小时。先干嘛？',
-      '我没赶上高铁。快把这事说成我今天最大的好运。',
-      '我马上就要面试了，像我最好的朋友那样给我打打气。',
-      '我在动物园被分手了。别离开企鹅馆，想办法逗我笑。',
-      '你是侦探，我唯一的不在场证明是半个煎饼。开始审我。',
-      '我终于做到了。你一路看着我有多难，快来和我庆祝。',
-      '我穿着睡衣来参加婚礼了，快帮我编个离谱的借口。',
-      '我被家里的猫开除了。你安慰安慰我，越离谱越好。',
-      '新邻居是只鬼，请我去吃饭，带什么伴手礼合适？',
-      '陪我练口语，用英语问我周末过得怎么样。']),
+      '请介绍一下你自己',
+      '请打开 AmphionLive 的关于页面',
+      '帮我规划洛杉矶两天周末行程，安排一个博物馆和一项户外活动。',
+      '查一下旧金山明天的天气，需要带外套吗？',
+      '最近一场 F1 大奖赛的前三名是谁？',
+      '查一下西雅图这个周末有哪些免费活动，推荐三个。',
+      '下周一旧金山早上 9 点是东京几点？',
+      '比较周五晚上从波士顿去纽约坐火车和坐大巴的方案。',
+      '把我粘贴的文字总结成三点，再列出待办事项。',
+      '用鹰嘴豆和菠菜推荐一道 30 分钟内能做好的素食晚餐。',
+      '写一封简短邮件，问能不能把周一的会议改到周三。',
+      '切换到 4Hz 网页浏览场景。']),
   fourhz: labelledScene('globe',
     ['Web browsing', 'Explore the 4Hz site by voice',
       'Open the transcription playground. I want to try it now.',
@@ -188,28 +190,28 @@ const PERSONA_TIPS = {
   },
 };
 
-const LIVE_LOOKUPS = {
-  en: [
-    'Have the backend check the weather in Kyoto today.'],
-  zh: [
-    '让后台查查京都今天的天气。',
-    '请后台帮我查一下，哪颗行星的一天最短。'],
+// General calls use 1.0's two introductions, followed by a shuffled set of tasks.
+const GENERAL_FIXED_TIP_COUNT = 2;
+
+function withCodingTips(lang, examples) {
+  const {tips} = SCENE_GUIDES.normal[lang];
+  return [...tips.slice(0, GENERAL_FIXED_TIP_COUNT), ...examples, ...tips.slice(GENERAL_FIXED_TIP_COUNT)];
+}
+
+const generalTipsWithCoding = {
+  en: withCodingTips('en', ["Please build me a game I can play. It's a snake game.", 'Build me a to-do list where I can check off tasks.']),
+  zh: withCodingTips('zh', ['请帮我做一个能玩的游戏。我想玩贪吃蛇。', '帮我做一个待办清单，可以勾选已完成的任务。']),
 };
 
-// Reuse the same array across redraws so the rotation keeps its place during a call.
-const normalTips = new Map();
 export function sceneGuide(id, lang, canDelegate = false, persona = 'open') {
   const guide = SCENE_GUIDES[id];
   if (!guide?.[lang]) return undefined;
   const copy = guide[lang];
   if (id !== 'normal') return {icon: guide.icon, ...copy};
-  const mode = Object.hasOwn(PERSONA_TIPS, persona) ? persona : 'open';
-  const key = [mode, lang, canDelegate].join('/');
-  if (!normalTips.has(key)) {
-    const topics = PERSONA_TIPS[mode]?.[lang] ?? copy.tips;
-    normalTips.set(key, canDelegate && mode === 'open' ? [...topics, ...LIVE_LOOKUPS[lang]] : topics);
-  }
-  return {icon: guide.icon, ...copy, tips: normalTips.get(key)};
+  if (Object.hasOwn(PERSONA_TIPS, persona))
+    return {icon: guide.icon, ...copy, tips: PERSONA_TIPS[persona][lang]};
+  return {icon: guide.icon, ...copy, tips: canDelegate ? generalTipsWithCoding[lang] : copy.tips,
+    fixedTipCount: GENERAL_FIXED_TIP_COUNT};
 }
 
 function element(tag, className, text) {
@@ -325,6 +327,7 @@ export function mountSceneTips(root, lang) {
   const tip = root.querySelector('.scene-tip-text');
   const toggle = root.querySelector('button');
   let tips = [];
+  let fixed = 0;
   let previousExamples;
   let previousCall;
   let index = 0;
@@ -346,7 +349,7 @@ export function mountSceneTips(root, lang) {
     timer = setInterval(() => {
       if (document.hidden || root.matches(':hover') || root.contains(document.activeElement)) return;
       if (++index === tips.length) {
-        tips = shuffledTips(tips, tips.at(-1));
+        if (!fixed) tips = shuffledTips(tips, tips.at(-1));
         index = 0;
       }
       draw();
@@ -359,12 +362,13 @@ export function mountSceneTips(root, lang) {
   const storageKey = 'amphionlive.1.1.lastTip';
   let previousLead;
   try { previousLead = sessionStorage.getItem(storageKey); } catch {}
-  return (examples, currentCall) => {
+  return (examples, currentCall, fixedTipCount = 0) => {
     if (examples && examples === previousExamples && currentCall === previousCall) return;
     previousExamples = examples;
     previousCall = currentCall;
-    tips = shuffledTips(examples ?? [], previousLead);
-    if (tips.length) {
+    fixed = fixedTipCount;
+    tips = fixed ? [...examples.slice(0, fixed), ...shuffledTips(examples.slice(fixed))] : shuffledTips(examples ?? [], previousLead);
+    if (!fixed && tips.length) {
       previousLead = tips[0];
       try { sessionStorage.setItem(storageKey, previousLead); } catch {}
     }

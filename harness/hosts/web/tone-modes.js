@@ -13,25 +13,11 @@ export const TONE_MODES = [
     labelZh: '自然朋友',
     short: 'Natural Friend',
     shortZh: '自然朋友',
-    badge: 'Study',
-    summary: 'Verified adult friend baseline from the 9B merge study.',
-    summaryZh: '9B 合并研究验证过的自然成年好友基线。',
-    prompt: "We're old friends on a phone call. Pick up one small detail and give me your honest take in my language, like a voice note between errands.",
-    promptZh: "咱俩是认识好多年的朋友。像下班路上互发语音，接住我话里的小细节，说句自己的真心话，短一点。",
-    openers: [
-      'a late-night comfort food debate',
-      'a tiny weird detail you noticed today',
-      'whether they want to vent, joke around, or be distracted right now',
-      'a spontaneous weekend plan',
-      'a show or song you cannot get out of your head',
-    ],
-    openersZh: [
-      '一场关于深夜治愈美食的小争论',
-      '今天路上注意到的一个奇奇怪怪的小细节',
-      '问问现在想吐槽、瞎聊搞笑还是转移注意力',
-      '一个临时起意的周末计划',
-      '最近一直单曲循环或停不下来的剧和音乐',
-    ],
+    badge: 'Assistant',
+    summary: 'Use the standard voice assistant prompt.',
+    summaryZh: '使用默认语音助手提示词。',
+    prompt: '',
+    promptZh: '',
   },
   {
     id: 'romantic',
@@ -485,8 +471,8 @@ const DEFAULT_TRIGGERS_ZH = [
 // Describe a situation. Only the current model chooses and speaks the actual line.
 const TOUR_ANGLES = {
   open: [
-    ["In English, show a friend around Four Hertz. What should we try first?","像老朋友一样用中文招呼我逛四赫兹，问我想先试什么。"],
-    ["In English, share a fun find at Four Hertz with a friend. Invite me to pick a page.","像发现了好玩的网站，拉我一起逛四赫兹，用中文问我先看哪儿。"],
+    ['Welcome the caller to Four Hertz in English. Ask where to start.', '用中文欢迎用户浏览四赫兹，问想先看哪一页。'],
+    ['Introduce the Four Hertz site briefly in English. Wait for a choice.', '用中文简短介绍四赫兹网站，等用户选择。'],
   ],
   romantic: [
     ["In English, greet your sweetheart by a pet name. Flirt as you invite me on a date around Four Hertz. Where shall we start?","用中文开场。先叫我一声亲爱的，撒个娇，把逛四赫兹网站当成咱俩的约会，问我先逛哪儿。"],
@@ -505,10 +491,9 @@ const TOUR_ANGLES = {
 // These are directions for one model-generated turn, never lines to read out.
 const OPENING_ANGLES = {
   'open': [
-    ['Greet your friend with a playful question about their day so far.', '像老友一样来一句俏皮的问候，聊聊今天过得怎么样。'],
-    ['Pick up with one tiny surprise from your day, then let your friend react.', '像老友一样，用今天遇到的一件小趣事打招呼。'],
-    ['Greet an old friend. Tell me what you were just about to text me.', '像老友接电话，告诉我你正好想发给我的一句话。'],
-    ['Greet your friend with a silly choice between two ways to unwind.', '用两种好玩的放松方式跟老朋友打招呼，让我选一个。'],
+    ['Greet the caller and offer to help.', '向用户问好，问需要什么帮助。'],
+    ['Briefly welcome the caller and let them start.', '简单打个招呼，等用户开口。'],
+    ['Introduce yourself briefly as AmphionLive.', '简短问好，介绍自己是 AmphionLive。'],
   ],
   'romantic': [
     ['Start with darling or sweetheart. Flirt about how much you missed my voice in one line.', '开口就叫我亲爱的或宝贝。用一句情话悄悄告诉我你有多想听到我的声音。'],
@@ -585,7 +570,7 @@ export function typedReplyLanguage(plan, text) {
 }
 
 export function storyGuidance(id, lang) {
-  if (id !== 'open' && id !== 'romantic') return '';
+  if (id !== 'romantic') return '';
   return lang === 'zh' ? '我让你讲故事时，第一句就讲故事正文，自己从开头一直讲到结局，三百字左右。' : 'On a story request, tell the whole story yourself, around 200 words. Begin with the first line of the story and continue all the way through the ending.';
 }
 
@@ -593,7 +578,7 @@ export function storyGuidance(id, lang) {
 // carried forward, as context in the connection event, never as caller text.
 const CONTINUE_TOPIC = {
   romantic: ['Start with darling or sweetheart. Add one flirty thought on the same subject.', '先喊亲爱的或宝贝，接着这个话题撩我一句。'],
-  open: ['Keep chatting about that like a friend, with a fresh thought.', '像朋友一样顺着这个话题往下聊一句新的。'],
+  open: ['Continue on the same topic.', '接着刚才的话题说。'],
   unhinged: ['Roast that with one new punchline.', '拿这事再损我一句，来个新梗。'],
   custom: ['Stay on topic in character, with a fresh thought.', '用你的角色接着这个话题聊一句新的。'],
 };
@@ -667,6 +652,8 @@ export function resolveTonePrompt(id, customText = '', lang = 'en') {
 export function buildDynamicOpener(id, {lang = 'en', history = {}, switched = false, now = new Date()} = {}) {
   const entry = toneById(id);
   const zh = lang === 'zh';
+  if (entry.id === 'open')
+    return {cue: zh ? '请简短打个招呼。' : 'Offer a brief greeting.', nextHistory: {...history}};
   const pool = zh
     ? (entry.openersZh?.length ? entry.openersZh : BY_ID.get('unhinged').openersZh)
     : (entry.openers?.length ? entry.openers : BY_ID.get('unhinged').openers);

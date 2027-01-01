@@ -206,6 +206,18 @@ it('keeps Unhinged immediately after Lover and retires outdated stored choices',
   expect(toneById('romantic')).toMatchObject({label: 'Lover', short: 'Lover', labelZh: '温柔调情', shortZh: '温柔调情'});
 });
 
+it('uses a neutral opener and the standard assistant prompt in the default mode', () => {
+  expect(toneById('open')).toMatchObject({prompt: '', promptZh: ''});
+  for (const lang of ['zh', 'en']) {
+    let history = {};
+    for (let i = 0; i < 3; i++) {
+      const a = buildPreviewOpening('open', {lang, history});
+      expect(a.live).not.toMatch(/friend|老友|朋友|发消息/);
+      history = a.nextHistory;
+    }
+  }
+});
+
 it('varies a full rotation of Lover calls without storing transcripts or forcing a holiday greeting', () => {
   let history = {};
   const cues = new Set();

@@ -2476,6 +2476,8 @@ function sessionPlan(target = selectedTarget()) {
   const tonePrompt = style && activeTone.id !== 'custom' && target.kind !== 'service' && localPreview()
     ? identity + '\n' + style : style;
   const hasTone = Boolean(tonePrompt);
+  // The standard voice uses the server prompt but remains selectable in a call.
+  const standard = activeTone.id === 'open';
   const promptLanguage = lang;
   if (target.kind === 'service') {
     const store = target.store;
@@ -2555,12 +2557,12 @@ function sessionPlan(target = selectedTarget()) {
   const sceneLines = target.kind === 'plain' ? [] : demoVoiceInstructions(agent, !offline);
   const isScene = target.kind !== 'plain' || Boolean(target.help);
   // Default tone on a scene preserves the exact pre-recorded scene greeting; non-default tones use a dynamic scene+tone greeting.
-  const useStaticGreeting = isScene && !hasTone;
+  const useStaticGreeting = isScene && !hasTone && !standard;
   const plan = {target, callMode, sessionMode: callMode === 'delegation' || tools.length ? 'delegation' : 'qa', service: undefined,
     agent, computer, pageToolsOnly, appTools, tools, memories: [...(offline ? [nameRule(promptLanguage)] : []), ...sceneLines],
     instructions: '', basePrompt: true, withoutTools: offline ? ['delegate'] : [], promptLanguage,
-    greeting: useStaticGreeting, tone: hasTone ? activeTone : undefined};
-  if (methods.local && !publicDemo && hasTone) return previewContext(plan, tonePrompt, lang);
+    greeting: useStaticGreeting, tone: hasTone || standard ? activeTone : undefined};
+  if (methods.local && !publicDemo && (hasTone || (standard && isScene))) return previewContext(plan, tonePrompt, lang);
   if (hasTone) plan.memories.push(toneCarryInstruction(tonePrompt, lang));
   if (pageTools.some(tool => tool.name === 'read_help')) plan.memories.push(helpContext(promptLanguage, target.help));
   if (plan.sessionMode === 'delegation') plan.memories.push(SUBMITTED_TEXT_RULE[promptLanguage]);
@@ -3529,7 +3531,7 @@ function renderSceneTips() {
   const scene = call?.plan.target.help ? 'about' : call?.service?.kind ?? call?.plan.target.workspace?.name ?? 'normal';
   $('sceneTip').classList.toggle('scene-tip-centered', scene === 'normal');
   const guide = call && sceneTipsOn ? sceneGuide(scene, promptLanguageChoice(), Boolean(call.computer), call.plan.tone?.id) : undefined;
-  showTips(guide?.tips, call);
+  showTips(guide?.tips, call, guide?.fixedTipCount);
 }
 
 /** The parts of the call view that follow its scene, drawn again when the call moves to another (switchScene). */
@@ -5537,7 +5539,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v191';
+const WEB_VERSION = 'v192';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
