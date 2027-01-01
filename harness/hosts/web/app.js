@@ -3063,11 +3063,15 @@ function connect(current, credential) {
     }
     if (now) {
       const pending = current.voiceWait;
-      const clip = now === 'clone' && pending?.pageClip;
+      // The sample protocol returns only "clone". A delayed receipt cannot confirm a newer request.
+      const late = now === 'clone' && session.unconfirmedClips > 0;
+      if (late) session.unconfirmedClips--;
+      if (now !== 'clone') session.unconfirmedClips = 0;
+      const clip = now === 'clone' && !late && pending?.pageClip;
       if (clip) {
         Object.assign(current, {voice: 'clone', cloneSent: clip.sample, callClone: clip.sample, cloneName: clip.name});
         noteDoneHere(current, 'voice');
-      } else if (!pending && current.agent?.workspace === 'voice-cloning' && ['clone', 'default'].includes(now)) {
+      } else if ((late || !pending) && current.agent?.workspace === 'voice-cloning' && ['clone', 'default'].includes(now)) {
         // A late generic clone receipt does not identify which sample was applied.
         Object.assign(current, {voice: now === 'clone' ? now : VOICES[0].id,
           callClone: undefined, cloneSent: undefined, cloneName: undefined});
@@ -3076,7 +3080,7 @@ function connect(current, credential) {
       preview.showAppliedVoice(clip?.name);
       addCaption('system', now === 'clone' ? (current.cloneName ? tr('caption.voiceNamed', {name: current.cloneName}) : tr('caption.voiceClone'))
         : tr('caption.voiceChanged', {voice: voiceLabel(now)}));
-      if (!pending?.expectedVoice || now === pending.expectedVoice) pending?.settle(true);
+      if (!late && (!pending?.expectedVoice || now === pending.expectedVoice)) pending?.settle(true);
     }
   });
   session.on('update.failed', ({message}) => {
@@ -4408,13 +4412,16 @@ const VOICE_CONFIRM_MS = 15_000; // a voice applies between replies: after the l
  */
 function holdVoiceResult(current, session, frame, result, started, pageClip) {
   const {awaitVoice, ...answer} = result;
-  const expectedVoice = publicDemo && answer.voice === 'default' ? 'default' : frame.name === 'use_voice' ? 'clone' : undefined;
+  const reset = answer.voice === 'default' && (publicDemo || current.agent?.workspace === 'voice-cloning');
+  const expectedVoice = reset ? 'default' : frame.name === 'use_voice' ? 'clone' : undefined;
   current.voiceWait?.settle(false);
   let finish;
   const confirmed = new Promise(resolve => { finish = resolve; });
   const wait = {expectedVoice, pageClip, settle(ok, error) {
     if (current.voiceWait !== wait) return;
     clearTimeout(wait.timer);
+    // Timeout or replacement ends our wait, but a server may still apply this clip. An explicit refusal is final.
+    if (pageClip && !ok && error === undefined) session.unconfirmedClips = (session.unconfirmedClips ?? 0) + 1;
     current.voiceWait = undefined;
     finish(ok);
     if (ok && expectedVoice === 'default') {
@@ -4915,9 +4922,10 @@ const appToolApi = {
   },
   change(name, value) {
     const resetsVoice = call?.agent?.workspace === 'voice-cloning' && name === 'voice' && value === 'default';
-    if (publicDemo && name !== 'scene') {
+    const pendingClip = resetsVoice && (call.voiceWait?.pageClip || call.session?.unconfirmedClips);
+    if (pendingClip || (publicDemo && name !== 'scene')) {
       if (!resetsVoice) return {error: 'this demo’s settings are managed by the site'};
-      if (call.voice === VOICES[0].id) return {value: 'default'};
+      if (call.voice === VOICES[0].id && !pendingClip) return {value: 'default'};
       if (!call.session?.update({voice: 'default'})) return {error: 'this voice server cannot change the voice during a call'};
       return {awaitVoice: true, value: 'default'};
     }
@@ -5553,7 +5561,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v193';
+const WEB_VERSION = 'v194';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

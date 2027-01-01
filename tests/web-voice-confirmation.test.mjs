@@ -104,3 +104,53 @@ it('accepts a late clone receipt without inventing a preset name or reporting tw
   expect(c.preview.showAppliedVoice).toHaveBeenLastCalledWith(undefined);
   expect(c.session.sendToolResult).toHaveBeenCalledTimes(1);
 });
+
+it('waits for a separate confirmation if an old clip completes during the next request', async () => {
+  const c = call();
+  const old = await c.ask('Anime character');
+  c.current.voiceWait.settle(false);
+  expect(await old.done).toBe(false);
+  const next = await c.ask('Whisper');
+  expect(c.session.update).toHaveBeenCalledTimes(2);
+  c.events['session.updated']({voice: 'clone'});
+  expect(c.current.voice).toBe('clone');
+  expect(c.current.cloneName).toBeUndefined();
+  expect(c.preview.showAppliedVoice).toHaveBeenLastCalledWith(undefined);
+  expect(c.session.sendToolResult).toHaveBeenCalledTimes(1);
+  c.events['session.updated']({voice: 'clone'});
+  expect(await next.done).toBe(true);
+  expect(c.preview.showAppliedVoice).toHaveBeenLastCalledWith('Whisper');
+  expect(c.session.sendToolResult).toHaveBeenCalledTimes(2);
+});
+
+it('clears uncertain samples on a confirmed default and never counts a refusal as a late clip', async () => {
+  const c = call();
+  const old = await c.ask('Whisper');
+  c.current.voiceWait.settle(false);
+  expect(await old.done).toBe(false);
+  c.events['session.updated']({voice: 'default'});
+  const denied = await c.ask('Low male voice');
+  c.events['update.failed']({message: 'Unavailable'});
+  expect(await denied.done).toBe(false);
+  const after = await c.ask('Anime character');
+  c.events['session.updated']({voice: 'clone'});
+  expect(await after.done).toBe(true);
+  expect(c.preview.showAppliedVoice).toHaveBeenLastCalledWith('Anime character');
+  expect(c.session.sendToolResult).toHaveBeenCalledTimes(3);
+});
+
+it('actually requests default when an earlier switch timed out while the original voice was still displayed', async () => {
+  const c = call();
+  const change = runInNewContext('({' + between(app, '  change(name, value) {', '    const next = call ?') +
+    '}}).change', {call: c.current, publicDemo: true, VOICES: [{id: 'serena'}]});
+  expect(change('voice', 'default')).toEqual({value: 'default'});
+  expect(c.session.update).not.toHaveBeenCalled();
+  const old = await c.ask('Whisper');
+  c.current.voiceWait.settle(false);
+  expect(await old.done).toBe(false);
+  expect(change('voice', 'default')).toEqual({value: 'default', awaitVoice: true});
+  expect(c.session.update).toHaveBeenLastCalledWith({voice: 'default'});
+  c.events['session.updated']({voice: 'default'});
+  expect(change('voice', 'default')).toEqual({value: 'default'});
+  expect(c.session.update).toHaveBeenCalledTimes(2);
+});
