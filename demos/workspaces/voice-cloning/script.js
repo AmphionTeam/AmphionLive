@@ -167,7 +167,14 @@ function placeIn(text, count) {
   return n >= 1 && n <= count ? n : undefined;
 }
 
-async function useVoice(args) {
+function showVoice(voice) {
+  if (chosen === voice) return;
+  chosen = voice;
+  render();
+  $('status').textContent = voice ? TEXT.chosen(voice.name[LANG]) : '';
+}
+
+async function useVoice(args, waitForVoice = false) {
   // A default request sent to this list tool must not replace the current clip.
   if (['current', 'default'].includes(String(args.voice ?? '').trim().toLowerCase())) {
     return {ok: true, changed: false, message: 'The current voice was kept. Use a listed name to switch, or change_setting to restore the original voice.'};
@@ -180,9 +187,8 @@ async function useVoice(args) {
   const response = await fetch(clipOf(voice)).catch(() => undefined);
   if (!response?.ok) return {ok: false, error: `the clip of ${voice.name.en} did not load`};
   const clip = await response.blob();
-  chosen = voice;
-  render();
-  $('status').textContent = TEXT.chosen(voice.name[LANG]);
+  // Older hosts display the choice immediately. A host with voice receipts drives the badge itself.
+  if (!waitForVoice) showVoice(voice);
   return {ok: true, voice: voice.name[LANG], voice_clip: clip};
 }
 
@@ -190,9 +196,14 @@ const TOOLS = {use_voice: useVoice};
 
 window.addEventListener('message', async event => {
   const message = event.data;
-  if (event.source !== window.parent || message?.type !== 'amphion.tool') return;
+  if (event.source !== window.parent) return;
+  if (message?.type === 'amphion.voice.applied') {
+    showVoice(VOICES.find(v => v.id === message.voice || v.name.en === message.voice || v.name.zh === message.voice));
+    return;
+  }
+  if (message?.type !== 'amphion.tool') return;
   const run = TOOLS[message.name];
-  const result = run ? await run(message.arguments ?? {}).catch(error => ({ok: false, error: error.message}))
+  const result = run ? await run(message.arguments ?? {}, message.waitForVoice === true).catch(error => ({ok: false, error: error.message}))
     : {ok: false, error: `no tool ${message.name} on this page`};
   event.source.postMessage({type: 'amphion.tool.result', id: message.id, result}, event.origin === 'null' ? '*' : event.origin);
 });

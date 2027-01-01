@@ -500,7 +500,9 @@ export async function runDemoTool(agent, call, heard = '', frame = null, showPag
       return {ok: true, changed: false,
         message: 'The current voice was kept. Use a listed name to switch, or change_setting to restore the original voice.'};
     }
-    return callPage(frame, workspace.name === 'voice-cloning' ? voiceCallForPage(call, workspace.tools) : call);
+    const presets = workspace.name === 'voice-cloning';
+    return callPage(frame, presets ? voiceCallForPage(call, workspace.tools) : call,
+      presets && workspace.source === 'demo' && call.name === 'use_voice');
   }
   if (!workspace?.pages.length) return null;
   if (isBrowsingTool(agent, call?.name)) {
@@ -571,10 +573,11 @@ const PAGE_TIMEOUT_MS = 4000;
  * often just as the person tries it. So a loading page is asked once it has loaded, and each page that loads before
  * the answer is asked again.
  */
-function callPage(frame, call) {
+function callPage(frame, call, waitForVoice = false) {
   if (!frame?.contentWindow || !frame.getAttribute('src')) return Promise.resolve({ok: false, error: 'the page is not open'});
   const id = `g${++pageCalls}`;
-  const ask = () => frame.contentWindow?.postMessage({type: 'amphion.tool', id, name: call.name, arguments: call.arguments ?? {}},
+  const ask = () => frame.contentWindow?.postMessage({type: 'amphion.tool', id, name: call.name, arguments: call.arguments ?? {},
+    ...(waitForVoice ? {waitForVoice: true} : {})},
     frame.hasAttribute('sandbox') ? '*' : demo.origin);
   const deadline = Date.now() + 3 * PAGE_TIMEOUT_MS;
   return new Promise(resolve => {
@@ -729,7 +732,10 @@ export class WorkspacePreview {
     this.frame = element('iframe', 'preview-frame');
     if (transport.publicDemo) this.frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-downloads');
     this.frame.title = t('frame.title');
-    this.frame.addEventListener('load', () => delete this.frame.dataset.loading); // callPage waits for it
+    this.frame.addEventListener('load', () => {
+      delete this.frame.dataset.loading; // callPage waits for it
+      if (this.appliedVoice) this.showAppliedVoice(this.appliedVoice);
+    });
     this.code = element('pre', 'code-view');
     this.code.tabIndex = 0;
     this.image = element('img', 'preview-image');
@@ -810,7 +816,16 @@ export class WorkspacePreview {
     return true;
   }
 
+  /** Only the server can confirm a change. Restore the last confirmed badge on page reload. */
+  showAppliedVoice(voice) {
+    if (this.workspace?.source !== 'demo' || this.workspace.name !== 'voice-cloning') return;
+    this.appliedVoice = voice;
+    this.frame.contentWindow?.postMessage({type: 'amphion.voice.applied', voice},
+      this.frame.hasAttribute('sandbox') ? '*' : demo.origin);
+  }
+
   hide() {
+    this.appliedVoice = undefined;
     if (this.trackRoute) window.removeEventListener('message', this.trackRoute);
     this.trackRoute = undefined;
     this.trail = [];

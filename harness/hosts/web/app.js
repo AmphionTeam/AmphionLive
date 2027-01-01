@@ -3062,9 +3062,20 @@ function connect(current, credential) {
       addCaption('system', own.length ? tr('caption.toolsOn', {names: own.join(tr('list.separator'))}) : tr('caption.toolsOff'));
     }
     if (now) {
+      const pending = current.voiceWait;
+      const clip = now === 'clone' && pending?.pageClip;
+      if (clip) {
+        Object.assign(current, {voice: 'clone', cloneSent: clip.sample, callClone: clip.sample, cloneName: clip.name});
+        noteDoneHere(current, 'voice');
+      } else if (!pending && current.agent?.workspace === 'voice-cloning' && ['clone', 'default'].includes(now)) {
+        // A late generic clone receipt does not identify which sample was applied.
+        Object.assign(current, {voice: now === 'clone' ? now : VOICES[0].id,
+          callClone: undefined, cloneSent: undefined, cloneName: undefined});
+        noteDoneHere(current, 'voice');
+      }
+      preview.showAppliedVoice(clip?.name);
       addCaption('system', now === 'clone' ? (current.cloneName ? tr('caption.voiceNamed', {name: current.cloneName}) : tr('caption.voiceClone'))
         : tr('caption.voiceChanged', {voice: voiceLabel(now)}));
-      const pending = current.voiceWait;
       if (!pending?.expectedVoice || now === pending.expectedVoice) pending?.settle(true);
     }
   });
@@ -4395,13 +4406,13 @@ const VOICE_CONFIRM_MS = 15_000; // a voice applies between replies: after the l
  * not when it is asked for, so the model says it is done in that voice (it said "done" in the old one before). A refused
  * update (update.failed), or no confirmation in time, answers that it did not change.
  */
-function holdVoiceResult(current, session, frame, result, started) {
+function holdVoiceResult(current, session, frame, result, started, pageClip) {
   const {awaitVoice, ...answer} = result;
   const expectedVoice = publicDemo && answer.voice === 'default' ? 'default' : frame.name === 'use_voice' ? 'clone' : undefined;
   current.voiceWait?.settle(false);
   let finish;
   const confirmed = new Promise(resolve => { finish = resolve; });
-  const wait = {expectedVoice, settle(ok, error) {
+  const wait = {expectedVoice, pageClip, settle(ok, error) {
     if (current.voiceWait !== wait) return;
     clearTimeout(wait.timer);
     current.voiceWait = undefined;
@@ -5123,8 +5134,11 @@ async function useClipVoice(current, session, frame, result, started) {
   }
   if (call !== current || current.session !== session) return;
   if (!session.update({voiceSample: sample.pcm})) return fail('this voice server cannot change the voice during a call');
-  Object.assign(current, {voice: 'clone', cloneSent: sample, callClone: sample,
-    cloneName: typeof answer.voice === 'string' && answer.voice ? answer.voice : undefined});
+  const name = typeof answer.voice === 'string' && answer.voice ? answer.voice : undefined;
+  if (current.agent?.workspace === 'voice-cloning' && frame.name === 'use_voice') {
+    return holdVoiceResult(current, session, frame, answer, started, {sample, name});
+  }
+  Object.assign(current, {voice: 'clone', cloneSent: sample, callClone: sample, cloneName: name});
   noteDoneHere(current, 'voice');
   return holdVoiceResult(current, session, frame, {...answer, awaitVoice: true}, started);
 }
@@ -5539,7 +5553,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v192';
+const WEB_VERSION = 'v193';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {
