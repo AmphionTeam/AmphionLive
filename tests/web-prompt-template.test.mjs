@@ -10,7 +10,7 @@ import {SUBMITTED_TEXT_RULE, assemblePrompt, usesTrainedSchema} from '../harness
 import {servingPrompts} from '../harness/hosts/web/serving-prompts.mjs';
 
 it('keeps short cross-language messages intact and leaves other inputs alone', () => {
-  const plain = {target: {kind: 'plain'}, tone: {id: 'storyteller'}, promptLanguage: 'en'};
+  const plain = {target: {kind: 'plain'}, tone: {id: 'open'}, promptLanguage: 'en'};
   const en = {...plain, promptLanguage: 'zh'};
   const q = '讲个睡前故事，主角是一朵第一次看见雪的云。请一直讲到故事结尾。';
   const a = 'Tell me how we fell in love.';

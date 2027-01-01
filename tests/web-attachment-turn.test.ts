@@ -17,7 +17,7 @@ function page(computer = false, preview = false) {
     return true;
   });
   const sendToolResult = vi.fn();
-  const plan = {target: {kind: 'plain'}, tone: {id: 'storyteller'}, promptLanguage: 'en'};
+  const plan = {target: {kind: 'plain'}, tone: {id: 'open'}, promptLanguage: 'en'};
   const call = {plan, session: {ready: true, sendText, userTexts, sendToolResult}, computer, replyOpen: false, hearing: false};
   const labels: Array<{textContent: string}> = [];
   const input = {value: ''};

@@ -881,7 +881,6 @@ function showPersonaChange() {
   const motion = {
     open: ['translate(-5px, -5px) rotate(-18deg)', 'translate(4px, -17px) rotate(24deg)'],
     romantic: ['translate(-5px, -3px) scale(1.25)', 'translate(3px, -22px) scale(.85)'],
-    storyteller: ['translate(1px, -8px) rotate(90deg)', 'translate(0, -17px) rotate(210deg)'],
     custom: ['translate(-6px, -4px) rotate(-65deg)', 'translate(4px, -13px) rotate(-40deg)'],
     unhinged: ['translate(3px, -5px) scale(1.55) rotate(-22deg)', 'translate(-4px, -19px) rotate(16deg)'],
   }[toneMode];
@@ -5538,7 +5537,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v190';
+const WEB_VERSION = 'v191';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

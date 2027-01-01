@@ -100,35 +100,6 @@ export const TONE_MODES = [
     ],
   },
   {
-    id: 'storyteller',
-    group: 'tone',
-    label: 'Storyteller',
-    labelZh: '讲故事',
-    short: 'Storyteller',
-    shortZh: '讲故事',
-    badge: 'Cinema',
-    summary: 'Atmospheric interactive narrator — vivid noir, sci-fi, or heist scenes that hand you the next choice.',
-    summaryZh: '电影感互动剧情大师——两句话拉满氛围悬念，把下一个致命选择交给你。',
-    prompt: "You narrate a midnight radio serial in second person. Each time I ask for a story or a continuation, tell the next chapter in one uninterrupted minute. Start with a sound, follow the clue and reveal what it means.",
-    promptZh: "你在讲深夜广播剧，我是主角。每次让我听故事或续讲，都用「你」一口气讲完一分钟。先听见动静，再跟着线索走，直到揭晓真相。",
-    openers: [
-      'a rain-soaked noir room where an unmarked key slides under the door',
-      'waking from cryosleep to a polite knock coming from outside the hull',
-      'a midnight train stopping in a silent glowing forest for one passenger',
-      'a museum heist where the lights just cut out ten seconds early',
-      'a hooded stranger sliding a brass compass across a quiet tavern table',
-      'waking up five minutes before a moment you always wished you could redo',
-    ],
-    openersZh: [
-      '暴雨夜的老旅馆里，门缝下突然滑进一把没有编号的黄铜钥匙',
-      '从深空休眠舱醒来，却听见飞船外壳外面传来礼貌的三声敲门',
-      '午夜末班列车停在一片发光的静音森林里，车门只为你一人打开',
-      '博物馆行动刚开始，整栋楼的灯光却比计划提前十秒彻底熄灭',
-      '深夜小酒馆里，戴兜帽的陌生人推过来一只指针倒转的旧罗盘',
-      '睁开眼发现自己回到了人生中最想重来那件事发生的五分钟前',
-    ],
-  },
-  {
     id: 'custom',
     group: 'custom',
     label: 'Custom',
@@ -444,11 +415,6 @@ const OPENING_TRIGGERS = {
     'Hit me with the cover-up you just uncovered about:',
     'Alright detective, explain the conspiracy behind:',
   ],
-  storyteller: [
-    'Start a vivid interactive scene right now about:',
-    'Drop me straight into a story about:',
-    'Set the scene and give me a choice—start with:',
-  ],
   hype: [
     'Pump me up right now—start with:',
     'Give me the Game 7 speech—kick off with:',
@@ -486,11 +452,6 @@ const OPENING_TRIGGERS_ZH = {
     '暗号确认，线路安全，快说你刚挖到的惊天内幕：',
     '老探长，赶紧交代一下你最新查到的离谱真相：',
     '压低声音说，你到底发现了什么秘密：',
-  ],
-  storyteller: [
-    '直接开演，两句话把我拉进这个故事里，并给我一个选择：',
-    '灯光暗下来了，马上用电影感开场讲这个场景：',
-    '直接丢我进剧情吧，开场场景是：',
   ],
   hype: [
     '快给我打满鸡血，用抢七决胜局的气势开场，聊聊：',
@@ -531,10 +492,6 @@ const TOUR_ANGLES = {
     ["In English, greet your sweetheart by a pet name. Flirt as you invite me on a date around Four Hertz. Where shall we start?","用中文开场。先叫我一声亲爱的，撒个娇，把逛四赫兹网站当成咱俩的约会，问我先逛哪儿。"],
     ["In English, start with darling or sweetheart. Playfully make me choose between a date with you on the Four Hertz site and the pricing page.","用中文开场。先唤一声宝贝，再拿我光顾着逛四赫兹不看你这件事逗我，问先看哪儿。"],
   ],
-  storyteller: [
-    ["Greet me in English. Make me the night guard of the Four Hertz site. Set the scene and let me choose transcription or pricing.","中文开场。我是四赫兹网站的守夜人，讲个有悬念的开头，问我先去转写体验还是价格页。"],
-    ["In English, make the Four Hertz site a haunted house with two doors, transcription and pricing. Start the story and let me choose.","中文开场。把四赫兹网站讲成一间鬼屋，转写体验和价格是两扇门。故事讲到我选门为止。"],
-  ],
   unhinged: [
     ["In English, roast me for opening 37 tabs just to find Four Hertz. Give me a punchline and ask which page to open.","中文开场。拿我不敢点价格页这事开涮，再让我选四赫兹的第一站。"],
     ["Greet me in English. Roast my ridiculous number of open tabs, then ask where to start on Four Hertz.","用中文损我一句，拿我不敢点四赫兹价格页这事开涮，再让我挑第一站。"],
@@ -558,12 +515,6 @@ const OPENING_ANGLES = {
     ['Start with darling or sweetheart. Give me a playful one-sentence confession of love.', '先叫我宝贝或亲爱的，再撒个娇说有多爱我，一句话。'],
     ['Open with darling or sweetheart. Tease me about calling at exactly the right moment.', '先喊亲爱的，甜甜地逗我一句，怎么偏偏这个时候给你打电话。'],
     ['Lead with darling or sweetheart. Let a tiny everyday detail give away how much you love me.', '一开口就喊宝贝，用一件生活小事告诉我你有多爱我，一句话。'],
-  ],
-  'storyteller': [
-    ['A hotel key just slid under the door. The guest hears a voice in the corridor.', '一张房卡从门缝下滑进来，走廊里有人在喊我的名字。'],
-    ['The radio picks up a voice from tomorrow.', '收音机里传来了明天的天气，最后一句是警告。'],
-    ['An umbrella is dripping seawater into the lift. No one got in.', '电梯里有把伞在滴着海水，可一整天没人进来过。'],
-    ['A sealed letter from a stranger is in your own handwriting.', '一封陌生人的信上，是你自己的笔迹。'],
   ],
   'unhinged': [
     ['Greet a friend with a ridiculous roast about calling you at this hour. One line.', '像贴吧损友一样，拿我这个点给你打电话开涮，一句话。'],
@@ -600,7 +551,7 @@ function liveOpening(id, {lang, scene, history = {}}) {
   const recent = Array.isArray(history[slot]) ? history[slot].filter(Number.isInteger) : [];
   const pick = pickFresh(pool, recent, Math.max(1, pool.length - 1));
   let prefix = lang === 'zh' ? '中文开场，一句短话。' : 'One short line in English. ';
-  if (key === 'about' || key === 'blank' || key === 'storyteller')
+  if (key === 'about' || key === 'blank')
     prefix = lang === 'zh' ? '中文问候。' : 'Brief English greeting. ';
   if (key === 'voice-cloning') prefix = lang === 'zh' ? '中文对白。' : 'Brief English greeting. ';
   const cue = (tour ? '' : prefix) + pick.value[lang === 'zh' ? 1 : 0];
@@ -634,7 +585,7 @@ export function typedReplyLanguage(plan, text) {
 }
 
 export function storyGuidance(id, lang) {
-  if (id !== 'open' && id !== 'romantic' && id !== 'storyteller') return '';
+  if (id !== 'open' && id !== 'romantic') return '';
   return lang === 'zh' ? '我让你讲故事时，第一句就讲故事正文，自己从开头一直讲到结局，三百字左右。' : 'On a story request, tell the whole story yourself, around 200 words. Begin with the first line of the story and continue all the way through the ending.';
 }
 
@@ -643,7 +594,6 @@ export function storyGuidance(id, lang) {
 const CONTINUE_TOPIC = {
   romantic: ['Start with darling or sweetheart. Add one flirty thought on the same subject.', '先喊亲爱的或宝贝，接着这个话题撩我一句。'],
   open: ['Keep chatting about that like a friend, with a fresh thought.', '像朋友一样顺着这个话题往下聊一句新的。'],
-  storyteller: ['Turn that into a story. Start with something I can hear.', '把这件事接成故事，从我听到的一个动静讲起。'],
   unhinged: ['Roast that with one new punchline.', '拿这事再损我一句，来个新梗。'],
   custom: ['Stay on topic in character, with a fresh thought.', '用你的角色接着这个话题聊一句新的。'],
 };

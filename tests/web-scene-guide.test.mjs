@@ -26,7 +26,7 @@ it('shows localized, scene-specific examples in both languages', () => {
 it('offers persona-specific ideas in general calls and adds live lookups only with an agent', () => {
   for (const lang of ['en', 'zh']) {
     const groups = new Set();
-    for (const id of ['open', 'romantic', 'storyteller', 'custom', 'unhinged']) {
+    for (const id of ['open', 'romantic', 'custom', 'unhinged']) {
       const plain = sceneGuide('normal', lang, false, id);
       const connected = sceneGuide('normal', lang, true, id);
       expect(plain.tips.length).toBeGreaterThanOrEqual(4);
@@ -39,7 +39,7 @@ it('offers persona-specific ideas in general calls and adds live lookups only wi
       expect(sceneGuide('order', lang, true, id).tips).toBe(sceneGuide('order', lang).tips);
       groups.add(plain.tips.join('|'));
     }
-    expect(groups.size).toBe(5);
+    expect(groups.size).toBe(4);
   }
   expect(sceneGuide('normal', 'en', false, 'romantic').tips.join(' ')).toMatch(/love|darling/i);
   expect(sceneGuide('normal', 'zh', true, 'romantic').tips.join(' ')).toContain('我们是怎么相爱的');
@@ -58,7 +58,7 @@ it('reshuffles from the first item, avoids consecutive leads and leaves the cata
 
 it('composes each supported opening in the session, with no fake caller input or fixed spoken text', () => {
   for (const lang of ['en','zh']) {
-    for (const id of ['open','romantic','storyteller','unhinged','custom']) {
+    for (const id of ['open','romantic','unhinged','custom']) {
       const a = buildPreviewOpening(id,{lang});
       const b = buildPreviewOpening(id,{lang,history:a.nextHistory});
       const first = openingMessage(a,{live_opening:1});

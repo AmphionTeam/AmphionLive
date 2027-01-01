@@ -153,21 +153,6 @@ const PERSONA_TIPS = {
       "说点让我脸红的。",
       "隔着电话抱抱我。"],
   },
-  storyteller: {
-    en: [
-      'Start a detective story with a bite mark on the moon.',
-      'Make me cry about a vending machine on its last night at work.',
-      'Tell me the story of a lighthouse that switched itself off to hide a ship.',
-      'Tell a complete story about the one seat on the train that nobody sits in.',
-      'Tell me a spooky story about a hotel elevator with a button marked “Yesterday”.',
-      'Tell me a ghost story where the ghost is scared of me.'],
-    zh: [
-      '讲个公主接到委托，去解救恶龙的故事。',
-      '凌晨三点，大海给我打来了电话。给我讲讲这事的来龙去脉。',
-      '讲个故事，灯塔为了藏起一艘船，头一回自己关了灯。',
-      '讲个睡前故事，全世界只剩我一个人还记得冬天。',
-      '讲个鬼故事吧，可是这次鬼比我还胆小。'],
-  },
   unhinged: {
     en: [
       "Roast me.",

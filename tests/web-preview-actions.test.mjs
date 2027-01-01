@@ -200,8 +200,9 @@ it('keeps an English role prompt and the local date through New Year without a s
 });
 
 it('keeps Unhinged immediately after Lover and retires outdated stored choices', () => {
-  expect(TONE_MODES.map(t => t.id)).toEqual(['open', 'romantic', 'unhinged', 'storyteller', 'custom']);
+  expect(TONE_MODES.map(t => t.id)).toEqual(['open', 'romantic', 'unhinged', 'custom']);
   expect(toneById('roast').id).toBe('open');
+  expect(toneById('storyteller').id).toBe('open');
   expect(toneById('romantic')).toMatchObject({label: 'Lover', short: 'Lover', labelZh: '温柔调情', shortZh: '温柔调情'});
 });
 
