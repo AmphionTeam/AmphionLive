@@ -77,15 +77,19 @@ function repoQuestion(raw) {
   // An address, a name or a bare repo lookup. Preserve unrecognized terms so
   // "GitHub proxy", other repos, license and installation still use the index.
   const q = norm(raw).trim().replace(/\bgit\s*hub(?:\.com)?\b/g, 'github')
-    .replace(/\bamphion\s*(live|team)\b/g, 'amphion$1').replace(/\bopen[ -]?source\b/g, 'opensource');
+    .replace(/\bamphion\s*(live|team)\b/g, 'amphion$1').replace(/\bopen[ -]?source\b/g, 'opensource')
+    .replace(/\bpublic\s+(?=(?:git(?:hub)?|repo(?:sitory)?|source code)\b)/g, '')
+    .replace(/^which ((?:git(?:hub)? )?repo(?:sitory)?)(?: is (?:amphionlive|(?:the|this|your) project) in)?[?.! ]*$/, '$1');
   const topic = /\b(?:git|github|repo(?:sitory)?|opensource|source|code)\b|仓库|代码|源码|开源|项目(?:的)?(?:网址|链接|地址)/;
   if (!topic.test(q) || /我的|我们的/.test(q)) return false;
-  const rest = q.replace(/\b(?:amphion(?:live|team)?|official|git|github|repo(?:sitory)?|opensource|source|code|project|page)\b/g, '')
-    .replace(/\b(?:where|what|is|are|do|can|could|would|i|you|me|we|find|see|give|go|send|link|hyperlink|share|get|access|need|want|address|url|show|tell|visit|take|open|hosted|called|on|it|your|this|its|the|at|for|of|to|please|a|s)\b/g, '')
-    .replace(/你们?|官方|这个|本|项目|开源|源代?码|代码库?|仓库|主页|我|的|给|发|找到?|看到?|一下|请问?|网址|链接|地址|在|哪里|哪儿|哪|能不能|可不可以|能否?|可以|怎么|什么|啥|告诉|打开|是|吗|呀|啊|呢|有|把|分享|访问|上|下|一个|个|里|吧|想|要|求|具体|那个|麻烦|好|说|放|了|叫/g, '');
+  // A source download URL can name the repository. Do not absorb model or data downloads.
+  const sourceLink = /源代?码|\bsource code\b/.test(q) && /链接|地址|网址|\b(?:url|link|address)\b/.test(q);
+  const rest = (sourceLink ? q.replace(/下载|\bdownload\b/g, ' ') : q).replace(/\b(?:amphion(?:live|team)?|official|git|github|repo(?:sitory)?|opensource|source|code|project|page)\b/g, '')
+    .replace(/\b(?:where|what|browse|is|are|do|can|could|would|i|you|me|we|find|see|give|go|send|link|hyperlink|share|get|access|need|want|address|url|show|tell|visit|take|open|hosted|called|on|it|your|this|its|the|at|for|of|to|please|a|s)\b/g, '')
+    .replace(/你们?|官方|这个|本|项目|开源|源代?码|代码库?|仓库|主页|我|的|给|发|找到?|看到?|一下|请问?|网址|链接|地址|在|哪里|哪儿|哪|能不能|可不可以|能否?|可以|怎么|什么|啥|告诉|打开|是|吗|呀|啊|呢|有|把|分享|访问|上|下|一个|个|里|吧|想|要|求|具体|那个|麻烦|读源代?码|去哪里|好|说|放|了|叫/g, '');
   if (/[\p{L}\p{N}_]/u.test(rest)) return false;
   const bare = q.replace(/\b(?:amphion(?:live|team)?|official|your|the|project)\b|你们?|项目|这个|官方|的/g, ' ').trim();
-  return /\b(?:hyperlink|link|url|address|where|find|show|visit|open|give|share|send|access|called|want to see)\b|网址|主页|链接|地址|在哪|放哪|哪里|哪儿|给我|发我|打开|怎么找|发一下|叫(?:什么|啥)|想看/.test(q)
+  return /\b(?:hyperlink|link|url|address|where|find|show|visit|open|give|share|send|access|called|want to see)\b|网址|主页|链接|地址|在哪|放哪|哪里|哪儿|给我|发我|打开|怎么找|发一下|叫(?:什么|啥)|想看|哪个仓库/.test(q)
     || /^(?:(?:git|github|source|opensource|开源|代码|源码)\s*)?(?:github|repo(?:sitory)?|source code|代码仓库|开源仓库|源码|源代码|仓库)[。？！?.! ]*$/.test(bare)
     || /^what(?:['’]s| is) (?:the|your) (?:github )?repo(?:sitory)?[?.! ]*$/.test(q);
 }

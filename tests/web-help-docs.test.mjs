@@ -215,7 +215,10 @@ describe('Official project link', () => {
   const url = 'https://github.com/AmphionTeam/AmphionLive';
   for (const lang of ['zh', 'en']) {
     it.each(['git repository 仓库链接', 'GitHub 仓库', '源代码在哪里', 'Where is the source code?', 'AmphionLive repo URL',
-      '发一下你们的 Git 地址', '能给我发个仓库链接吗', 'I want to see your GitHub repository', 'Open your GitHub page'])(
+      '发一下你们的 Git 地址', '能给我发个仓库链接吗', 'I want to see your GitHub repository', 'Open your GitHub page',
+      'public git repository', 'Where can I find your public Git repository?', 'Which GitHub repository is the project in?',
+      'Where can I browse the code for this project?', '开源项目 下载 源码 地址',
+      '我想读源码，去哪里找？', '代码放在 GitHub 的哪个仓库？', 'AmphionLive source code download link'])(
       lang + ' returns the repository itself for %s', query => {
         const [hit] = search[lang](query);
         expect(hit).toMatchObject({url, text: url});
@@ -229,7 +232,10 @@ describe('Official project link', () => {
       });
     it('retains '+lang+' technical searches and other projects', () => {
       for (const q of ['MLX GitHub repository', 'GitHub 代理', 'repository license', 'git clone command', '其他项目的仓库', '1.1 权重地址',
-        '我的代码仓库在哪', 'Is your repository open source?', 'What is GitHub?', '不要给我 GitHub 地址']) {
+        '我的代码仓库在哪', 'Is your repository open source?', 'What is GitHub?', '不要给我 GitHub 地址',
+        'public GitHub proxy', 'download Git', 'Is the repository public?', 'Which repo is open source?', 'which GitHub repository has the training scripts?',
+        'MLX source code download link', '开源项目下载权重地址', '训练源码下载地址',
+        '怎么下载数据集', '我的公开仓库链接', '不要下载源码', '公开仓库的许可证']) {
         expect(search[lang](q)[0]?.url).not.toBe(url);
       }
       expect(search[lang]('GitHub proxy')[0].source).toContain('mirrors.md');
