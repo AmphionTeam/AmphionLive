@@ -74,23 +74,26 @@ const repoSpeech = {
   en: 'The source is on GitHub under AmphionTeam, in the AmphionLive repository. The link is on the About page.',
 };
 function repoQuestion(raw) {
-  // An address, a name or a bare repo lookup. Preserve unrecognized terms so
-  // "GitHub proxy", other repos, license and installation still use the index.
+  // Keep unrecognized words. A filename, third-party name, proxy or task
+  // should still go through the normal index, even when it includes "repo".
   const q = norm(raw).trim().replace(/\bgit\s*hub(?:\.com)?\b/g, 'github')
     .replace(/\bamphion\s*(live|team)\b/g, 'amphion$1').replace(/\bopen[ -]?source\b/g, 'opensource')
     .replace(/\bpublic\s+(?=(?:git(?:hub)?|repo(?:sitory)?|source code)\b)/g, '')
+    .replace(/^(?:i(?:['’]d| would) like|is there)\s+/, '')
     .replace(/^which ((?:git(?:hub)? )?repo(?:sitory)?)(?: is (?:amphionlive|(?:the|this|your) project) in)?[?.! ]*$/, '$1');
-  const topic = /\b(?:git|github|repo(?:sitory)?|opensource|source|code)\b|仓库|代码|源码|开源|项目(?:的)?(?:网址|链接|地址)/;
-  if (!topic.test(q) || /我的|我们的/.test(q)) return false;
-  // A source download URL can name the repository. Do not absorb model or data downloads.
-  const sourceLink = /源代?码|\bsource code\b/.test(q) && /链接|地址|网址|\b(?:url|link|address)\b/.test(q);
-  const rest = (sourceLink ? q.replace(/下载|\bdownload\b/g, ' ') : q).replace(/\b(?:amphion(?:live|team)?|official|git|github|repo(?:sitory)?|opensource|source|code|project|page)\b/g, '')
-    .replace(/\b(?:where|what|browse|is|are|do|can|could|would|i|you|me|we|find|see|give|go|send|link|hyperlink|share|get|access|need|want|address|url|show|tell|visit|take|open|hosted|called|on|it|your|this|its|the|at|for|of|to|please|a|s)\b/g, '')
-    .replace(/你们?|官方|这个|本|项目|开源|源代?码|代码库?|仓库|主页|我|的|给|发|找到?|看到?|一下|请问?|网址|链接|地址|在|哪里|哪儿|哪|能不能|可不可以|能否?|可以|怎么|什么|啥|告诉|打开|是|吗|呀|啊|呢|有|把|分享|访问|上|下|一个|个|里|吧|想|要|求|具体|那个|麻烦|读源代?码|去哪里|好|说|放|了|叫/g, '');
+  const topic = /\b(?:git|github|repo(?:sitory)?|opensource|source|code)\b|仓库|代码|源码|开源|项目的?(?:网址|链接|地址)/;
+  if (!topic.test(q) || /我的|我们的|^i have\b/.test(q)) return false;
+  const address = /\b(?:url|link|hyperlink|address|homepage)\b|网址|链接|地址|主页/.test(q);
+  // A download URL qualifies only if the user specified source code.
+  const sourceLink = address && /源代?码|\bsource code\b/.test(q);
+  const rest = (sourceLink ? q.replace(/下载|\bdownload\b/g, ' ') : q)
+    .replace(/\b(?:amphion(?:live|team)|official|git|github|repo(?:sitory)?|opensource|source|code|project|homepage|page)\b/g, '')
+    .replace(/\b(?:where|what|which|browse|is|are|do|can|could|would|should|i|you|me|we|find|see|view|check out|point|give|go|send|link|hyperlink|share|get|access|need|want|address|url|show|tell|visit|take|open|hosted|lives|keep|name|called|have|on|it|your|this|its|the|at|for|of|to|please|a|s)\b/g, '')
+    .replace(/你们?|官网|官方|这个?|本|项目|开源|原始代码|源代?码|代码库?|仓库|主页|平台|我|的|给|发|从|找到?|看到?|一下|请问?|网址|链接|地址|在|哪里|哪儿|哪|能不能|可不可以|能否?|可以|怎么|什么|啥|告诉|打开|是|吗|么|呀|啊|呢|有|把|分享|访问|上面?|下|一个|个|里|吧|想|要|求|具体|那个|麻烦|读源代?码|去哪里|好|说|放|了|叫|名字|名称|托管|不[？?。!！]*$/g, '');
   if (/[\p{L}\p{N}_]/u.test(rest)) return false;
-  const bare = q.replace(/\b(?:amphion(?:live|team)?|official|your|the|project)\b|你们?|项目|这个|官方|的/g, ' ').trim();
-  return /\b(?:hyperlink|link|url|address|where|find|show|visit|open|give|share|send|access|called|want to see)\b|网址|主页|链接|地址|在哪|放哪|哪里|哪儿|给我|发我|打开|怎么找|发一下|叫(?:什么|啥)|想看|哪个仓库/.test(q)
-    || /^(?:(?:git|github|source|opensource|开源|代码|源码)\s*)?(?:github|repo(?:sitory)?|source code|代码仓库|开源仓库|源码|源代码|仓库)[。？！?.! ]*$/.test(bare)
+  if (address || /\b(?:where|find|show|visit|open|give|share|send|access|called|name|point me to|want to see)\b|在哪|放哪|哪里|哪儿|给(?:我|一?个)|发我|打开|怎么找|发一下|叫(?:什么|啥)|名[字称]|想看|哪个仓库/.test(q)) return true;
+  const bare = q.replace(/\b(?:amphion(?:live|team)|official|your|the|project)\b|你们?|项目|这个|官方|的/g, ' ').trim();
+  return /^(?:(?:git|github|source|opensource|开源|代码|源码)\s*)?(?:github|repo(?:sitory)?|source code|代码仓库|开源仓库|代码库|源码|源代码|仓库)[。？！?.! ]*$/.test(bare)
     || /^what(?:['’]s| is) (?:the|your) (?:github )?repo(?:sitory)?[?.! ]*$/.test(q);
 }
 function repoHit(topics) {
@@ -157,12 +160,20 @@ export function refineDocsQuery(query, caption) {
   if (typeof query !== 'string' || !query.trim() || query.length > 160 ||
       typeof caption !== 'string' || !caption.trim()) return query;
   const words = norm(caption.slice(-500)), requested = norm(query);
-  // Keep a request for the repository separate from a request for a Git proxy.
-  // Use fixed search keys so the user's caption stays private.
-  const proxy = /\b(?:git|github|repo(?:sitory)?)\b|仓库/;
-  if (proxy.test(requested) && proxy.test(words)) {
-    if (repoQuestion(words) && /\b(?:proxy|mirror)\b|代理|镜像/.test(requested)) return 'GitHub repo';
-    if (repoQuestion(requested) && /\bproxy\b|代理/.test(words)) return 'GitHub proxy';
+  // Keep the source link separate from related technical questions. Only
+  // map to known search terms. Never put user captions into a result.
+  const git = /\b(?:git|github|repo(?:sitory)?)\b|仓库/;
+  const proxy = /\b(?:proxy|mirror)\b|代理|镜像/;
+  if (git.test(requested) && git.test(words) && repoQuestion(words) && proxy.test(requested)) return 'GitHub repo';
+  if (repoQuestion(requested) && !repoQuestion(words)) {
+    const topic = overviewTopic(words);
+    if (topic === 'privacy') return selfHosted.test(words) ? 'privacy self-hosted' : 'privacy';
+    if (topic) return topic;
+    if (git.test(words) && proxy.test(words)) return 'GitHub proxy';
+    if (/\b(?:my|our) (?:github |git )?(?:repo(?:sitory)?|project)\b|(?:我|我们)的(?:代码)?仓库/.test(words)) return '';
+    if (/\blicen[sc]e\b|许可证|开源协议|授权协议/.test(words)) return 'license';
+    if (/\bmlx\b/.test(words)) return 'MLX';
+    if (/\b(?:install|installation)\b|安装|下载.{0,6}(?:客户端|软件)/.test(words)) return 'installation';
   }
   // A generic "recordings" lookup can lose "on my own server". Keep the
   // scope from the current question, never names or other caption content.

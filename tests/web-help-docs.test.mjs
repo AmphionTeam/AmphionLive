@@ -218,7 +218,11 @@ describe('Official project link', () => {
       '发一下你们的 Git 地址', '能给我发个仓库链接吗', 'I want to see your GitHub repository', 'Open your GitHub page',
       'public git repository', 'Where can I find your public Git repository?', 'Which GitHub repository is the project in?',
       'Where can I browse the code for this project?', '开源项目 下载 源码 地址',
-      '我想读源码，去哪里找？', '代码放在 GitHub 的哪个仓库？', 'AmphionLive source code download link'])(
+      '我想读源码，去哪里找？', '代码放在 GitHub 的哪个仓库？', 'AmphionLive source code download link',
+      'AmphionLive 代码库', '你们的代码托管在哪', '你们这个 git 仓库叫什么名字',
+      '在哪里看你们这个项目的源代码', '源码从哪个地址下载', '给一个官方的 GitHub repo',
+      'Can you point me to the public repo?', 'What is the name of the repo on GitHub?', 'Where can I check out the source code?',
+      'Can I have the URL of the source repository?'])(
       lang + ' returns the repository itself for %s', query => {
         const [hit] = search[lang](query);
         expect(hit).toMatchObject({url, text: url});
@@ -235,10 +239,21 @@ describe('Official project link', () => {
         '我的代码仓库在哪', 'Is your repository open source?', 'What is GitHub?', '不要给我 GitHub 地址',
         'public GitHub proxy', 'download Git', 'Is the repository public?', 'Which repo is open source?', 'which GitHub repository has the training scripts?',
         'MLX source code download link', '开源项目下载权重地址', '训练源码下载地址',
-        '怎么下载数据集', '我的公开仓库链接', '不要下载源码', '公开仓库的许可证']) {
+        '怎么下载数据集', '我的公开仓库链接', '不要下载源码', '公开仓库的许可证',
+        '给我 Amphion 的仓库', '别给我发代码库地址', '我已经打开 GitHub 了',
+        '我的仓库叫什么名字', 'I have the GitHub link', 'Where can I find my project on GitHub?',
+        'What is a repository?']) {
         expect(search[lang](q)[0]?.url).not.toBe(url);
       }
       expect(search[lang]('GitHub proxy')[0].source).toContain('mirrors.md');
+      expect(refineDocsQuery('GitHub repo', 'GitHub 镜像怎么配置？')).toBe('GitHub proxy');
+      expect(refineDocsQuery('git repo', 'Where is your git mirror hosted?')).toBe('GitHub proxy');
+      expect(refineDocsQuery('GitHub', '开源协议在哪里？')).toBe('license');
+      expect(refineDocsQuery('GitHub', '我想看安装方法')).toBe('installation');
+      expect(refineDocsQuery('GitHub', 'Show me my repository.')).toBe('');
+      expect(refineDocsQuery('GitHub', 'Where is the MLX repo?')).toBe('MLX');
+      expect(refineDocsQuery('GitHub', 'Are you uploading my call recordings?')).toBe('privacy');
+      expect(refineDocsQuery('git repository', 'EmiliaDuplex 数据集在哪里？')).toBe('dataset');
       expect(refineDocsQuery('GitHub proxy', 'Git 仓库链接')).toBe('GitHub repo');
       expect(refineDocsQuery('GitHub', '公司 GitHub 代理怎么配置？')).toBe('GitHub proxy');
       expect(refineDocsQuery('GitHub proxy', '我想了解授权协议')).toBe('GitHub proxy');
