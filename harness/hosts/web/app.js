@@ -4176,7 +4176,10 @@ function dispatchClientTool(current, session, frame) {
     || (['voice-cloning', 'robot-yard'].includes(current.agent?.workspace)
       && current.tools?.some(tool => tool.name === name)));
   const audition = name === 'use_voice' && current.auditions;
-  if (!previewAction && !audition) return runClientTool(current, session, frame);
+  // A failed restore can be retried immediately. Dedupe the frame, not different attempts at the same reset.
+  const reset = name === 'change_setting' && current.agent?.workspace === 'voice-cloning'
+    && frame.arguments?.name === 'voice' && frame.arguments.value === 'default' && Number.isInteger(frame.frame);
+  if (!previewAction && !audition && !reset) return runClientTool(current, session, frame);
   if (current.previewQueue?.session !== session) {
     current.previewQueue = {session, seen: new Set(), tail: Promise.resolve(), first: true};
   }
@@ -4922,13 +4925,13 @@ const appToolApi = {
   },
   change(name, value) {
     const resetsVoice = call?.agent?.workspace === 'voice-cloning' && name === 'voice' && value === 'default';
-    const pendingClip = resetsVoice && (call.voiceWait?.pageClip || call.session?.unconfirmedClips);
-    if (pendingClip || (publicDemo && name !== 'scene')) {
-      if (!resetsVoice) return {error: 'this demo’s settings are managed by the site'};
-      if (call.voice === VOICES[0].id && !pendingClip) return {value: 'default'};
+    // A preset belongs to this call. Keep it active until the server confirms a reset.
+    if (resetsVoice) {
+      if (call.voice === DEFAULT_VOICE && !call.voiceWait?.pageClip && !call.session?.unconfirmedClips) return {value: 'default'};
       if (!call.session?.update({voice: 'default'})) return {error: 'this voice server cannot change the voice during a call'};
       return {awaitVoice: true, value: 'default'};
     }
+    if (publicDemo && name !== 'scene') return {error: 'this demo’s settings are managed by the site'};
     const next = call ? tr('tool.nextCall') : undefined;
     if (name === 'voice') {
       const id = VOICES.find(v => v.id === value || v.label.toLowerCase().includes(value.toLowerCase()))?.id
@@ -5561,7 +5564,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v194';
+const WEB_VERSION = 'v195';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

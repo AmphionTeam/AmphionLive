@@ -48,34 +48,43 @@ it('distinguishes loading a sample from applying the voice, including a refused 
   expect(p.parent.postMessage).toHaveBeenCalledTimes(4);
 });
 
-function call() {
+function call(publicDemo = true) {
   const events = {};
   const session = {on: (k, cb) => { events[k] = cb; }, update: vi.fn(() => true), sendToolResult: vi.fn()};
-  const current = {session, voice: 'serena', agent: {workspace: 'voice-cloning'}};
+  const current = {session, voice: 'default', agent: {workspace: 'voice-cloning'}};
   const preview = {showAppliedVoice: vi.fn()};
   const clip = new Blob(['sample']);
   const script = between(app, 'const VOICE_CONFIRM_MS', 'const PASTE_WAIT_MS')
     + between(app, 'async function useClipVoice(', '/** The computer asks')
     + between(app, "  session.on('session.updated'", "  session.on('task.update'")
-    + '\nuseClipVoice';
-  const run = runInNewContext(script, {
+    + '\n({useClipVoice, holdVoiceResult})';
+  const {useClipVoice: run, holdVoiceResult} = runInNewContext(script, {
     current, call: current, session, preview, performance, setTimeout, clearTimeout,
-    mine: () => true, prepareSample: async () => ({pcm: 'pcm'}), publicDemo: true,
+    mine: () => true, prepareSample: async () => ({pcm: 'pcm'}), publicDemo,
     noteDoneHere: vi.fn(), toolCaption: vi.fn(), addCaption: vi.fn(), tr: k => k,
-    voiceLabel: v => v, VOICES: [{id: 'serena'}],
+    voiceLabel: v => v, VOICES: [{id: 'default'}],
   });
   const ask = async voice => {
     const done = run(current, session, {name: 'use_voice'}, {ok: true, voice, voice_clip: clip}, performance.now());
     await vi.waitFor(() => expect(current.voiceWait).toBeDefined());
     return {done};
   };
-  return {ask, current, events, session, preview};
+  const selectVoice = vi.fn();
+  const change = runInNewContext('({' + between(app, '  change(name, value) {', "    if (name === 'scene') {")
+    + '}}).change', {call: current, publicDemo, DEFAULT_VOICE: 'default', VOICES: [{id: 'default'}], selectVoice, tr: x => x, noteDoneHere: vi.fn()});
+  const reset = () => {
+    const {value, awaitVoice, error} = change('voice', 'default');
+    if (awaitVoice) return holdVoiceResult(current, session, {name: 'change_setting'},
+      {ok: true, voice: value, awaitVoice}, performance.now());
+    return !error;
+  };
+  return {ask, current, events, session, preview, change, reset, selectVoice};
 }
 
 it('keeps the confirmed clip through rejection and clears the badge when the server restores default', async () => {
   const c = call();
   const first = await c.ask('Whisper');
-  expect(c.current.voice).toBe('serena');
+  expect(c.current.voice).toBe('default');
   expect(c.session.sendToolResult).not.toHaveBeenCalled();
   c.events['session.updated']({voice: 'clone'});
   expect(await first.done).toBe(true);
@@ -87,7 +96,7 @@ it('keeps the confirmed clip through rejection and clears the badge when the ser
   expect(c.current.cloneName).toBe('Whisper');
   expect(c.preview.showAppliedVoice).toHaveBeenCalledTimes(1);
   c.events['session.updated']({voice: 'default'});
-  expect(c.current.voice).toBe('serena');
+  expect(c.current.voice).toBe('default');
   expect(c.current.cloneName).toBeUndefined();
   expect(c.preview.showAppliedVoice).toHaveBeenLastCalledWith(undefined);
   expect(c.session.sendToolResult).toHaveBeenCalledTimes(2);
@@ -141,8 +150,7 @@ it('clears uncertain samples on a confirmed default and never counts a refusal a
 
 it('actually requests default when an earlier switch timed out while the original voice was still displayed', async () => {
   const c = call();
-  const change = runInNewContext('({' + between(app, '  change(name, value) {', '    const next = call ?') +
-    '}}).change', {call: c.current, publicDemo: true, VOICES: [{id: 'serena'}]});
+  const {change} = c;
   expect(change('voice', 'default')).toEqual({value: 'default'});
   expect(c.session.update).not.toHaveBeenCalled();
   const old = await c.ask('Whisper');
@@ -153,4 +161,56 @@ it('actually requests default when an earlier switch timed out while the origina
   c.events['session.updated']({voice: 'default'});
   expect(change('voice', 'default')).toEqual({value: 'default'});
   expect(c.session.update).toHaveBeenCalledTimes(2);
+});
+
+it.each([true, false])('can retry a rejected reset without changing saved voice (public = %s)', async publicDemo => {
+  const c = call(publicDemo);
+  const first = await c.ask('Whisper');
+  c.events['session.updated']({voice: 'clone'});
+  expect(await first.done).toBe(true);
+  const rejected = c.reset();
+  c.events['update.failed']({message: 'Unavailable'});
+  expect(await rejected).toBe(false);
+  expect(c.current.voice).toBe('clone');
+  expect(c.current.cloneName).toBe('Whisper');
+  expect(c.preview.showAppliedVoice).toHaveBeenLastCalledWith('Whisper');
+  const retry = c.reset();
+  expect(c.session.update).toHaveBeenCalledTimes(3);
+  expect(c.session.update).toHaveBeenLastCalledWith({voice: 'default'});
+  expect(c.session.sendToolResult).toHaveBeenCalledTimes(2);
+  c.events['session.updated']({voice: 'default'});
+  expect(await retry).toBe(true);
+  expect(c.current.voice).toBe('default');
+  expect(c.current.cloneName).toBeUndefined();
+  expect(c.preview.showAppliedVoice).toHaveBeenLastCalledWith(undefined);
+  expect(c.selectVoice).not.toHaveBeenCalled();
+  expect(await c.reset()).toBe(true);
+  expect(c.session.update).toHaveBeenCalledTimes(3);
+});
+
+it('uses the frame number to tell a repeated packet from a fresh restore request', async () => {
+  const session = {};
+  let finish;
+  const waiting = new Promise(resolve => { finish = resolve; });
+  const current = {session, agent: {workspace: 'voice-cloning'}, toolSpeech: {wait: () => waiting}};
+  const run = vi.fn();
+  const dispatch = runInNewContext(
+    between(app, 'function dispatchClientTool(', 'async function runClientTool(') + '\ndispatchClientTool',
+    {call: current, runClientTool: run, methods: {local: false}, publicDemo: true});
+  const reset = {name: 'change_setting', frame: 7, arguments: {name: 'voice', value: 'default'}};
+  await dispatch(current, session, reset);
+  await dispatch(current, session, {...reset});
+  expect(run).toHaveBeenCalledTimes(1);
+  expect(run).toHaveBeenCalledWith(current, session, reset, true);
+  const retry = {...reset, frame: 12};
+  const next = dispatch(current, session, retry);
+  await Promise.resolve();
+  expect(run).toHaveBeenCalledTimes(1);
+  finish();
+  await next;
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(run).toHaveBeenLastCalledWith(current, session, retry, true);
+  const scene = {name: 'change_setting', frame: 16, arguments: {name: 'scene', value: 'plain'}};
+  await dispatch(current, session, scene);
+  expect(run).toHaveBeenLastCalledWith(current, session, scene);
 });
