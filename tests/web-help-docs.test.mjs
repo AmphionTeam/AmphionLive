@@ -210,3 +210,32 @@ describe('About and public docs',()=>{
     expect(()=>buildIndex({revision:'HEAD',records:[]})).toThrow();
   });
 });
+
+describe('Official project link', () => {
+  const url = 'https://github.com/AmphionTeam/AmphionLive';
+  for (const lang of ['zh', 'en']) {
+    it.each(['git repository 仓库链接', 'GitHub 仓库', '源代码在哪里', 'Where is the source code?', 'AmphionLive repo URL',
+      '发一下你们的 Git 地址', '能给我发个仓库链接吗', 'I want to see your GitHub repository', 'Open your GitHub page'])(
+      lang + ' returns the repository itself for %s', query => {
+        const [hit] = search[lang](query);
+        expect(hit).toMatchObject({url, text: url});
+        const answer = spokenMatch(hit, lang === 'zh', {hosted: true, query});
+        expect(answer.text).toMatch(/AmphionTeam.*AmphionLive/);
+        expect(docsReadback(hit, answer, true)).toBe(answer.text);
+        expect(docsReadback(hit, answer, false)).toBe('');
+        expect(docsReadback({...hit, text: 'other'}, answer, true)).toBe('');
+        expect(docsReadback(hit, {...answer, text: 'other'}, true)).toBe('');
+        expect(search[lang](query, 0)).toEqual([]);
+      });
+    it('retains '+lang+' technical searches and other projects', () => {
+      for (const q of ['MLX GitHub repository', 'GitHub 代理', 'repository license', 'git clone command', '其他项目的仓库', '1.1 权重地址',
+        '我的代码仓库在哪', 'Is your repository open source?', 'What is GitHub?', '不要给我 GitHub 地址']) {
+        expect(search[lang](q)[0]?.url).not.toBe(url);
+      }
+      expect(search[lang]('GitHub proxy')[0].source).toContain('mirrors.md');
+      expect(refineDocsQuery('GitHub proxy', 'Git 仓库链接')).toBe('GitHub repo');
+      expect(refineDocsQuery('GitHub', '公司 GitHub 代理怎么配置？')).toBe('GitHub proxy');
+      expect(refineDocsQuery('GitHub proxy', '我想了解授权协议')).toBe('GitHub proxy');
+    });
+  }
+});

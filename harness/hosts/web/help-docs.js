@@ -66,6 +66,35 @@ function groups(query) {
   for (const w of words) if (w.length>1) result.push([w]);
   return result.slice(0,24);
 }
+// Repo navigation has one canonical target. A literal "git" search otherwise
+// ranks proxy configuration first. Keep technical questions in the docs index.
+const REPO = 'https://github.com/AmphionTeam/AmphionLive';
+const repoSpeech = {
+  zh: '源码在 GitHub 上，组织名是 AmphionTeam，仓库名是 AmphionLive。链接在关于页。',
+  en: 'The source is on GitHub under AmphionTeam, in the AmphionLive repository. The link is on the About page.',
+};
+function repoQuestion(raw) {
+  // An address, a name or a bare repo lookup. Preserve unrecognized terms so
+  // "GitHub proxy", other repos, license and installation still use the index.
+  const q = norm(raw).trim().replace(/\bgit\s*hub(?:\.com)?\b/g, 'github')
+    .replace(/\bamphion\s*(live|team)\b/g, 'amphion$1').replace(/\bopen[ -]?source\b/g, 'opensource');
+  const topic = /\b(?:git|github|repo(?:sitory)?|opensource|source|code)\b|仓库|代码|源码|开源|项目(?:的)?(?:网址|链接|地址)/;
+  if (!topic.test(q) || /我的|我们的/.test(q)) return false;
+  const rest = q.replace(/\b(?:amphion(?:live|team)?|official|git|github|repo(?:sitory)?|opensource|source|code|project|page)\b/g, '')
+    .replace(/\b(?:where|what|is|are|do|can|could|would|i|you|me|we|find|see|give|go|send|link|hyperlink|share|get|access|need|want|address|url|show|tell|visit|take|open|hosted|called|on|it|your|this|its|the|at|for|of|to|please|a|s)\b/g, '')
+    .replace(/你们?|官方|这个|本|项目|开源|源代?码|代码库?|仓库|主页|我|的|给|发|找到?|看到?|一下|请问?|网址|链接|地址|在|哪里|哪儿|哪|能不能|可不可以|能否?|可以|怎么|什么|啥|告诉|打开|是|吗|呀|啊|呢|有|把|分享|访问|上|下|一个|个|里|吧|想|要|求|具体|那个|麻烦|好|说|放|了|叫/g, '');
+  if (/[\p{L}\p{N}_]/u.test(rest)) return false;
+  const bare = q.replace(/\b(?:amphion(?:live|team)?|official|your|the|project)\b|你们?|项目|这个|官方|的/g, ' ').trim();
+  return /\b(?:hyperlink|link|url|address|where|find|show|visit|open|give|share|send|access|called|want to see)\b|网址|主页|链接|地址|在哪|放哪|哪里|哪儿|给我|发我|打开|怎么找|发一下|叫(?:什么|啥)|想看/.test(q)
+    || /^(?:(?:git|github|source|opensource|开源|代码|源码)\s*)?(?:github|repo(?:sitory)?|source code|代码仓库|开源仓库|源码|源代码|仓库)[。？！?.! ]*$/.test(bare)
+    || /^what(?:['’]s| is) (?:the|your) (?:github )?repo(?:sitory)?[?.! ]*$/.test(q);
+}
+function repoHit(topics) {
+  const page = topics.find(r => r[0] === 'open_source' && r[1] === 0 && typeof r[3] === 'string' && r[3].split(/\s+/).includes(REPO));
+  if (!page) return;
+  return {title:'AmphionTeam / AmphionLive', source:'About / '+page[2], url:REPO, text:REPO};
+}
+
 function excerpt(src, start) {
   if (src.length<=350) return src;
   const i = Math.max(0, Math.min(start-80, src.length-340));
@@ -124,6 +153,13 @@ export function refineDocsQuery(query, caption) {
   if (typeof query !== 'string' || !query.trim() || query.length > 160 ||
       typeof caption !== 'string' || !caption.trim()) return query;
   const words = norm(caption.slice(-500)), requested = norm(query);
+  // Keep a request for the repository separate from a request for a Git proxy.
+  // Use fixed search keys so the user's caption stays private.
+  const proxy = /\b(?:git|github|repo(?:sitory)?)\b|仓库/;
+  if (proxy.test(requested) && proxy.test(words)) {
+    if (repoQuestion(words) && /\b(?:proxy|mirror)\b|代理|镜像/.test(requested)) return 'GitHub repo';
+    if (repoQuestion(requested) && /\bproxy\b|代理/.test(words)) return 'GitHub proxy';
+  }
   // A generic "recordings" lookup can lose "on my own server". Keep the
   // scope from the current question, never names or other caption content.
   if (overviewTopic(words) === 'privacy' &&
@@ -195,6 +231,10 @@ export function buildIndex(snapshot, topics = []) {
     const overview=topic && rows.find(r=>!r.line && r.doc===topic);
     if (overview && topic==='privacy') {
       return count>0 ? [{title:overview.title,source:'About / '+overview.title,url:'#help-privacy',text:overview.say || overview.body}] : [];
+    }
+    if (repoQuestion(q)) {
+      const hit = repoHit(topics);
+      if (hit) return count > 0 ? [hit] : [];
     }
     // Route OS, RAM quantities and live-mic launch separately. A query
     // about memory on a GPU still searches non-Mac documentation.
@@ -295,6 +335,7 @@ export function buildIndex(snapshot, topics = []) {
 // Keep the release next to the evidence. A preview visitor asks about "you",
 // while the published MLX guide describes the released 1.0 weights.
 export function spokenMatch({source, text, url}, zh, {hosted, query = ''} = {}) {
+  if (url === REPO && text === REPO) return {source, text:repoSpeech[zh ? 'zh' : 'en'], url};
   if (url === '#help-models' && overviewTopic(norm(query)) === 'models' && /1\.1.+(?:preview|预览版)/i.test(text)) {
     return {source, text: zh ? '一点一版九 B 现在可以在线体验，权重还没有开放下载。' :
       'You can try version one point one, nine B in the demo. Its weights are not yet available to download.'};
@@ -412,6 +453,7 @@ function showCommand(article, line, zh) {
 export function docsReadback(hit, answer, enabled) {
   if (!enabled || !hit || !answer || typeof hit.text !== 'string' || hit.source !== answer.source || typeof answer.text !== 'string'
     || !answer.text.trim() || answer.text.length > 240 || /[<>\u0000-\u001f\u007f\u202a-\u202e]/u.test(answer.text)) return '';
+  if (hit.url === REPO && hit.text === REPO && answer.url === REPO && Object.values(repoSpeech).includes(answer.text)) return answer.text;
   if (hit.url === '#help-privacy' && hit.text.includes(answer.text)) return answer.text;
   if (hit.url === '#help-models' && answer.text !== hit.text && /1\.1.+(?:preview|预览版)/i.test(hit.text)) return answer.text;
   if (/^mac\/README\.md#L\d+$/.test(hit.source) && hit.text.includes('mac/install.sh recommends')
