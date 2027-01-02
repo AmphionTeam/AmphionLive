@@ -78,6 +78,19 @@ function repoQuestion(raw) {
   // should still go through the normal index, even when it includes "repo".
   const q = norm(raw).trim().replace(/\bgit\s*hub(?:\.com)?\b/g, 'github')
     .replace(/\bamphion\s*(live|team)\b/g, 'amphion$1').replace(/\bopen[ -]?source\b/g, 'opensource')
+    // Treat aliases for the source as such only in a code search.
+    // Project hosting alone could refer to a running server.
+    .replace(/\bcode[ -]?base\b/g, 'source code')
+    .replace(/\b(?:contains?|holds?) (?:the )?sources?(?: code)?\b/g, 'source code')
+    .replace(/\b(?:all (?:of )?(?:the |your )?)?code online\b/g, 'code')
+    .replace(/^help me (?:to )?(?=find\b)/, '')
+    .replace(/\bweb address\b/g, 'address')
+    .replace(/\bhow (?:do|can) i (?:get to|access)\b/g, 'where is')
+    .replace(/网页上|全部(?=代码)|直接(?=把|告诉)|帮(?=我找)|进入(?=你们?的| *git)/g, '')
+    .replace(/(地址|网址|链接)是?多少/g, '$1')
+    .replace(/(源代?码|仓库) *存放位置/g, '$1地址')
+    .replace(/哪里获取/g, '哪里找')
+    .replace(/^(?:the )?source of (?:your|this|the) project[?.! ]*$/, 'source code')
     .replace(/\bpublic\s+(?=(?:git(?:hub)?|repo(?:sitory)?|source code)\b)/g, '')
     .replace(/^(?:i(?:['’]d| would) like|is there)\s+/, '')
     .replace(/^which ((?:git(?:hub)? )?repo(?:sitory)?)(?: is (?:amphionlive|(?:the|this|your) project) in)?[?.! ]*$/, '$1');
@@ -93,6 +106,13 @@ function repoQuestion(raw) {
   if (/[\p{L}\p{N}_]/u.test(rest)) return false;
   if (address || /\b(?:where|find|show|visit|open|give|share|send|access|called|name|point me to|want to see)\b|在哪|放哪|哪里|哪儿|给(?:我|一?个)|发我|打开|怎么找|发一下|叫(?:什么|啥)|名[字称]|想看|哪个仓库/.test(q)) return true;
   const bare = q.replace(/\b(?:amphion(?:live|team)|official|your|the|project)\b|你们?|项目|这个|官方|的/g, ' ').trim();
+  // A user can ask to view the source, while the search tool sees
+  // only keywords. Require an explicit code or repository reference.
+  if (/\b(?:to|can i|could i) see\b.*\b(?:github|source code|opensource code)\b|^which (?:github )?repo(?:sitory)? source code\b|(?:在什么|放在哪个)仓库/.test(q)) return true;
+  if (/\b(?:github|repo(?:sitory)?)\b/.test(bare) && /\bcode\b/.test(bare) &&
+      !bare.replace(/\b(?:github|opensource|source|code|repo(?:sitory)?)\b/g, '').trim()) return true;
+  if (/源代?码|代码.*仓库|仓库.*代码/.test(bare) &&
+      !bare.replace(/\bgithub\b|源代?码|代码|开源|仓库|公开/g, '').trim()) return true;
   return /^(?:(?:git|github|source|opensource|开源|代码|源码)\s*)?(?:github|repo(?:sitory)?|source code|代码仓库|开源仓库|代码库|源码|源代码|仓库)[。？！?.! ]*$/.test(bare)
     || /^what(?:['’]s| is) (?:the|your) (?:github )?repo(?:sitory)?[?.! ]*$/.test(q);
 }

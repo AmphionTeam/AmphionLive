@@ -222,7 +222,11 @@ describe('Official project link', () => {
       'AmphionLive 代码库', '你们的代码托管在哪', '你们这个 git 仓库叫什么名字',
       '在哪里看你们这个项目的源代码', '源码从哪个地址下载', '给一个官方的 GitHub repo',
       'Can you point me to the public repo?', 'What is the name of the repo on GitHub?', 'Where can I check out the source code?',
-      'Can I have the URL of the source repository?'])(
+      'Can I have the URL of the source repository?',
+      '你们的代码仓库地址是多少', '你们源代码存放位置', '网页上怎么找到仓库',
+      '从哪里获取仓库链接', '全部代码放在哪个仓库', 'GitHub repo code',
+      'Where is your codebase?', 'How do I access your source code?', 'Can I see the code base?',
+      'Help me find your repo', 'AmphionLive GitHub web address', 'The source of this project?'])(
       lang + ' returns the repository itself for %s', query => {
         const [hit] = search[lang](query);
         expect(hit).toMatchObject({url, text: url});
@@ -242,7 +246,12 @@ describe('Official project link', () => {
         '怎么下载数据集', '我的公开仓库链接', '不要下载源码', '公开仓库的许可证',
         '给我 Amphion 的仓库', '别给我发代码库地址', '我已经打开 GitHub 了',
         '我的仓库叫什么名字', 'I have the GitHub link', 'Where can I find my project on GitHub?',
-        'What is a repository?']) {
+        'What is a repository?',
+        '直接告诉我你们的源码使用许可证', '训练数据的网址是多少',
+        '给我开源项目 PyTorch 的代码地址', 'How do I access my codebase?',
+        'How can I access GitHub through a proxy?', 'Can I see your GitHub license?',
+        'Which repository contains the source code for MiMo?', 'Which GitHub repo holds the training scripts?',
+        'Can I see your build on GitHub?']) {
         expect(search[lang](q)[0]?.url).not.toBe(url);
       }
       expect(search[lang]('GitHub proxy')[0].source).toContain('mirrors.md');
