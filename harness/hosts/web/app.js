@@ -4179,7 +4179,8 @@ function dispatchClientTool(current, session, frame) {
   // A failed restore can be retried immediately. Dedupe the frame, not different attempts at the same reset.
   const reset = name === 'change_setting' && current.agent?.workspace === 'voice-cloning'
     && frame.arguments?.name === 'voice' && frame.arguments.value === 'default' && Number.isInteger(frame.frame);
-  if (!previewAction && !audition && !reset) return runClientTool(current, session, frame);
+  const docs = name === 'grep_docs' && current.plan?.target?.help && Number.isInteger(frame.frame);
+  if (!previewAction && !audition && !reset && !docs) return runClientTool(current, session, frame);
   if (current.previewQueue?.session !== session) {
     current.previewQueue = {session, seen: new Set(), tail: Promise.resolve(), first: true};
   }
@@ -5564,7 +5565,7 @@ function openMyCalls(recordId) {
 }
 
 /** Shown at the bottom of 访问凭证; keep in step with CACHE in sw.js. */
-const WEB_VERSION = 'v196';
+const WEB_VERSION = 'v197';
 
 /** "网页 v18", plus the Android shell version from its User-Agent ("AmphionLiveAndroid/1.0.3"). */
 function versionText(ua = navigator.userAgent) {

@@ -116,7 +116,7 @@ function repoQuestion(raw) {
   return /^(?:(?:git|github|source|opensource|开源|代码|源码)\s*)?(?:github|repo(?:sitory)?|source code|代码仓库|开源仓库|代码库|源码|源代码|仓库)[。？！?.! ]*$/.test(bare)
     || /^what(?:['’]s| is) (?:the|your) (?:github )?repo(?:sitory)?[?.! ]*$/.test(q);
 }
-function repoHit(topics) {
+function repoHit(topics = []) {
   const page = topics.find(r => r[0] === 'open_source' && r[1] === 0 && typeof r[3] === 'string' && r[3].split(/\s+/).includes(REPO));
   if (!page) return;
   return {title:'AmphionTeam / AmphionLive', source:'About / '+page[2], url:REPO, text:REPO};
@@ -559,9 +559,10 @@ export function docsPanel({mount, zh, topics, openTopic, hosted, quoteFacts = fa
     }
     if (show) {input.value=query;output.textContent=zh?'搜索中…':'Searching…';}
     try {
-      const lookup=await load();
       const focused = refineDocsQuery(query, caption);
-      const matches=lookup(focused);
+      // The About page already ships the official link, even when the index is offline.
+      const project = repoQuestion(focused) && repoHit(topics);
+      const matches = project ? [project] : (await load())(focused);
       if (id===serial && show && active()) display(matches);
       if (!matches.length) return {ok:false,error:none};
       const answer = spokenMatch(matches[0], zh, {hosted, query:focused});

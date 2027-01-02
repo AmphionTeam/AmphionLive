@@ -30,6 +30,22 @@ function preview() {
   return {speech, audio, run: frame => dispatch(call, session, frame), control, session, call, caption, page, app};
 }
 
+it('answers a replayed About search once and allows a new request with identical words', async () => {
+  const session = {};
+  const current = {session, plan: {target: {help: true}}, tools: [{name: 'grep_docs'}]};
+  const run = vi.fn();
+  const dispatch = runInNewContext(
+    section('function dispatchClientTool(', 'async function runClientTool(') + '\ndispatchClientTool',
+    {call: current, runClientTool: run, methods: {local: false}, publicDemo: true});
+  const request = {name: 'grep_docs', arguments: {query: 'git repository 仓库链接'}, frame: 120};
+  await Promise.all([dispatch(current, session, request), dispatch(current, session, {...request})]);
+  expect(run).toHaveBeenCalledTimes(1);
+  const retry = {...request, frame: 180};
+  await dispatch(current, session, retry);
+  expect(run).toHaveBeenCalledTimes(2);
+  expect(run.mock.calls[1][2]).toEqual(retry);
+});
+
 it('runs three same-direction scrolls in order during one utterance, once per model frame', async () => {
   const {run, session, page, caption} = preview();
   let resolveFirst;

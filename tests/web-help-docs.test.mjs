@@ -1,6 +1,6 @@
-import {describe, expect, it} from 'vitest';
+import {afterEach, describe, expect, it, vi} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {buildIndex, docsTool, spokenMatch, macCommand, refineDocsQuery, docsCaption, docsReadback} from '../harness/hosts/web/help-docs.js';
+import {buildIndex, docsPanel, docsTool, spokenMatch, macCommand, refineDocsQuery, docsCaption, docsReadback} from '../harness/hosts/web/help-docs.js';
 import {HELP_TOPICS, helpEntry} from '../harness/hosts/web/app-tools.js';
 
 const docs=JSON.parse(readFileSync(new URL('../harness/hosts/web/info-assets/amphionlive-docs.json', import.meta.url),'utf8'));
@@ -208,6 +208,52 @@ describe('About and public docs',()=>{
       ['evil.md',-1,'evil','trickword']]});
     expect(fake('trickword')).toEqual([]);
     expect(()=>buildIndex({revision:'HEAD',records:[]})).toThrow();
+  });
+});
+
+describe('About search without the documentation index', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function panel(lang, {hosted = true, includeSource = true} = {}) {
+    const fetch = vi.fn().mockRejectedValue(new Error('Offline'));
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('document', {createElement: () => ({
+      append() {}, addEventListener() {}, setAttribute() {},
+    })});
+    const {title, text, say} = helpEntry('open_source', lang);
+    const topics = includeSource ? [['open_source', 0, title, text, say]] : [];
+    const {search} = docsPanel({mount: {prepend() {}}, zh: lang === 'zh', topics, hosted, quoteFacts: true});
+    return {search, fetch};
+  }
+
+  it.each(['zh', 'en'])('resolves the bundled %s repository link before fetching docs', async lang => {
+    const {search, fetch} = panel(lang);
+    const query = lang === 'zh' ? 'git repository 仓库链接' : 'Where is your codebase?';
+    const result = await search(query, {show: false});
+    expect(result.ok).toBe(true);
+    expect(result.matches[0].url).toBe('https://github.com/AmphionTeam/AmphionLive');
+    expect(result.spoken).toMatch(/AmphionTeam.*AmphionLive/);
+    expect(fetch).not.toHaveBeenCalled();
+
+    const proxy = await search('GitHub', {show: false, caption: 'GitHub 镜像怎么配置？'});
+    expect(proxy.ok).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await search(query, {show: false})).toEqual(result);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the reply to the model on self-hosted deployments', async () => {
+    const {search, fetch} = panel('en', {hosted: false});
+    const result = await search('GitHub repo', {show: false});
+    expect(result.ok).toBe(true);
+    expect(result.spoken).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('requires the About topic to supply the repository link', async () => {
+    const {search, fetch} = panel('en', {includeSource: false});
+    expect((await search('GitHub repo', {show: false})).ok).toBe(false);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
 
